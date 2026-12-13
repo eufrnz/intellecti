@@ -6,6 +6,7 @@ import type { NavigationProps } from '../../App';
 import { fetchStudentAssignments, type AssignmentStudentResponseDTO } from '../../services/StudentAssignmentService';
 import { TYPE_LABELS, formatDate, studentActivities, type PointsDTO, type SubmissionDTO } from '../../services/activityService';
 import { ListSkeleton, StatsSkeleton } from '../shared/Skeletons';
+import { notifyLoadError } from '../shared/activityStyles';
 
 /** Progresso e notas do aluno: planos de estudo, atividades corrigidas e pontos. */
 export function ProgressScreen({ currentView }: NavigationProps) {
@@ -15,9 +16,9 @@ export function ProgressScreen({ currentView }: NavigationProps) {
   const [points, setPoints] = useState<PointsDTO | null>(null);
 
   useEffect(() => {
-    fetchStudentAssignments().then(setAssignments).catch(() => setAssignments([]));
-    studentActivities.history().then(setHistory).catch(() => setHistory([]));
-    studentActivities.points().then(setPoints).catch(() => undefined);
+    fetchStudentAssignments().then(setAssignments).catch((e) => { notifyLoadError(e); setAssignments([]); });
+    studentActivities.history().then(setHistory).catch((e) => { notifyLoadError(e); setHistory([]); });
+    studentActivities.points().then(setPoints).catch((e) => notifyLoadError(e));
   }, []);
 
   const graded = (history ?? []).filter((s) => s.status === 'GRADED' && s.maxScore > 0);

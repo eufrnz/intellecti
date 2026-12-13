@@ -7,7 +7,9 @@ import {
 } from '../../../services/activityService';
 import type { AttachmentDTO } from '../../../services/fileService';
 import { AttachmentList, AttachmentsHeader, FileUploadButton } from '../../shared/Attachments';
-import { TypeBadge, errorText, inputClass } from '../../shared/activityUi';
+import { TypeBadge } from '../../shared/activityUi';
+import { errorText, inputClass } from '../../shared/activityStyles';
+import { confirmAction } from '../../shared/confirm';
 
 interface Props {
   topicId: string;
@@ -225,10 +227,13 @@ function QuestionForm({ index, activityId, question, onSaved, onDeleted, onCance
   };
 
   const remove = async () => {
-    if (!question || !confirm('Remover esta questão?')) return;
+    if (!question) return;
+    const ok = await confirmAction({ title: 'Remover esta questão?', description: 'A questão sai da atividade.', confirmLabel: 'Remover' });
+    if (!ok) return;
     setBusy(true);
     try {
       await teacherActivities.deleteQuestion(question.id);
+      toast.success('Questão removida.');
       onDeleted?.();
     } catch (error) {
       toast.error(errorText(error));

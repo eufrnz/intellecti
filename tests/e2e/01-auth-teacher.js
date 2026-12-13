@@ -9,7 +9,7 @@ const fs = require('fs');
 
   const register = async (role, username, extra) => {
     await page.goto(`${BASE}/register`);
-    await page.getByRole('button', { name: new RegExp(role === 'teacher' ? 'Teacher' : 'Student') }).first().click();
+    await page.getByRole('button', { name: new RegExp(role === 'teacher' ? 'Sou professor' : 'Sou aluno') }).first().click();
     if (extra) {
       await page.fill('input[name="firstName"]', extra.first);
       await page.fill('input[name="lastName"]', extra.last);
@@ -17,18 +17,18 @@ const fs = require('fs');
     await page.fill('input[name="email"]', `${username}@exemplo.com`);
     await page.fill('input[name="username"]', username);
     await page.fill('input[name="password"]', creds.pwd);
-    await page.fill('input[placeholder="Repeat password"]', creds.pwd);
+    await page.fill('input[placeholder="Repita a senha"]', creds.pwd);
     await page.click('button[type="submit"]');
     await page.waitForURL(/\/login/, { timeout: 10000 });
   };
 
   await step('cadastro com senha fraca mostra erro', async () => {
     await page.goto(`${BASE}/register`);
-    await page.getByRole('button', { name: /Teacher/ }).first().click();
+    await page.getByRole('button', { name: /Sou professor/ }).first().click();
     await page.fill('input[name="email"]', `fraca_${sfx}@exemplo.com`);
     await page.fill('input[name="username"]', `fraca_${sfx}`);
     await page.fill('input[name="password"]', 'fraca');
-    await page.fill('input[placeholder="Repeat password"]', 'fraca');
+    await page.fill('input[placeholder="Repita a senha"]', 'fraca');
     await page.click('button[type="submit"]');
     await page.waitForTimeout(1500);
     await shot('senha-fraca');

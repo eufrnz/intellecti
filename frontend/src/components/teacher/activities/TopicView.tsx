@@ -7,10 +7,11 @@ import {
   type ActivityDTO, type ActivityType, type TopicDTO,
 } from '../../../services/activityService';
 import { DetailSkeleton } from '../../shared/Skeletons';
-import { TYPE_STYLE, errorText } from '../../shared/activityUi';
+import { TYPE_STYLE, errorText } from '../../shared/activityStyles';
 import { TopicFormModal } from './ActivitiesPage';
 import { ActivityEditorModal } from './ActivityEditorModal';
 import { SubmissionsModal } from './SubmissionsModal';
+import { confirmAction } from '../../shared/confirm';
 
 export function TopicView() {
   const { topicId = '' } = useParams<{ topicId: string }>();
@@ -34,6 +35,8 @@ export function TopicView() {
   }, [topicId, navigate]);
 
   useEffect(() => {
+    // Carregamento inicial: o setState só acontece depois do await (assíncrono), não durante o efeito.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load().then((data) => {
       const target = search.get('activity');
       const activity = data?.activities?.find((a) => a.id === target);
@@ -59,7 +62,12 @@ export function TopicView() {
   };
 
   const remove = async (activity: ActivityDTO) => {
-    if (!confirm(`Excluir "${activity.title}"? As entregas dos alunos também serão removidas.`)) return;
+    const ok = await confirmAction({
+      title: `Excluir "${activity.title}"?`,
+      description: 'As entregas dos alunos nesta atividade também serão removidas. Esta ação não pode ser desfeita.',
+      confirmLabel: 'Excluir atividade',
+    });
+    if (!ok) return;
     try {
       await teacherActivities.deleteActivity(activity.id);
       toast.success('Atividade excluída.');

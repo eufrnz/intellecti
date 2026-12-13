@@ -34,7 +34,7 @@ const creds = require('./creds.json');
     });
     await step('detalhe do aluno', async () => {
       await page.goto(`${BASE}/teacher/students`);
-      await page.getByText('Caio Teste').click();
+      await page.getByText('Caio Teste').first().click();
       await page.getByText('Entregas nas suas atividades').waitFor({ timeout: 8000 });
       await page.waitForLoadState('networkidle');
       await shot('student-detail');

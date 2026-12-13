@@ -7,7 +7,7 @@ import {
   type ActivityCategory, type ActivityType, type PointsDTO, type TopicDTO,
 } from '../../../services/activityService';
 import { CardGridSkeleton, SkeletonBlock } from '../../shared/Skeletons';
-import { CATEGORY_STYLE, TYPE_STYLE, errorText } from '../../shared/activityUi';
+import { CATEGORY_STYLE, TYPE_STYLE, errorText, notifyLoadError } from '../../shared/activityStyles';
 import { WeeklyReview } from './WeeklyReview';
 
 type Tab = ActivityCategory | 'WEEKLY';
@@ -21,7 +21,6 @@ export function StudentActivitiesPage() {
   useEffect(() => {
     try { sessionStorage.setItem('student-activities-tab', tab); } catch { /* ignore */ }
     if (tab === 'WEEKLY') return;
-    setTopics(null);
     studentActivities.listTopics(tab).then(setTopics).catch((e) => { toast.error(errorText(e)); setTopics([]); });
   }, [tab]);
 
@@ -38,7 +37,7 @@ export function StudentActivitiesPage() {
         {TABS.map((t) => {
           const active = tab === t;
           return (
-            <button key={t} role="tab" aria-selected={active} onClick={() => setTab(t)}
+            <button key={t} role="tab" aria-selected={active} onClick={() => { if (t !== tab) { setTopics(null); setTab(t); } }}
                     className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap border transition-colors ${active ? 'bg-[#081774] text-white border-[#081774]' : 'bg-white text-[#6B7280] border-gray-200 hover:border-[#081774]'}`}>
               {t === 'WEEKLY' ? <span className="inline-flex items-center gap-1.5"><CalendarDays className="w-4 h-4" /> Desta semana</span> : CATEGORY_LABELS[t]}
             </button>
@@ -97,10 +96,10 @@ function PointsBar() {
   const [showRanking, setShowRanking] = useState(false);
 
   useEffect(() => {
-    studentActivities.points().then(setPoints).catch(() => undefined);
+    studentActivities.points().then(setPoints).catch((e) => notifyLoadError(e));
   }, []);
   useEffect(() => {
-    if (showRanking && !ranking) studentActivities.ranking().then(setRanking).catch(() => setRanking([]));
+    if (showRanking && !ranking) studentActivities.ranking().then(setRanking).catch((e) => { notifyLoadError(e); setRanking([]); });
   }, [showRanking, ranking]);
 
   const stats = [

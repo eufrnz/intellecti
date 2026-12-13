@@ -7,8 +7,9 @@ import {
   type ActivityAudience, type ActivityCategory, type ActivityType, type TopicDTO,
 } from '../../../services/activityService';
 import { CardGridSkeleton } from '../../shared/Skeletons';
-import { CATEGORY_STYLE, TYPE_STYLE, errorText, inputClass } from '../../shared/activityUi';
+import { CATEGORY_STYLE, TYPE_STYLE, errorText, inputClass } from '../../shared/activityStyles';
 import { WeeklyPanel } from './WeeklyPanel';
+import { confirmAction } from '../../shared/confirm';
 
 type Tab = ActivityCategory | 'WEEKLY';
 const TABS: Tab[] = ['GRAMMAR', 'VOCABULARY', 'SKILLS', 'WEEKLY'];
@@ -49,7 +50,12 @@ export function ActivitiesPage() {
   }, [tab, load]);
 
   const removeTopic = async (topic: TopicDTO) => {
-    if (!confirm(`Excluir a pasta "${topic.title}" e todas as suas atividades?`)) return;
+    const ok = await confirmAction({
+      title: `Excluir a pasta "${topic.title}"?`,
+      description: 'Todas as atividades da pasta e as entregas dos alunos serão removidas. Esta ação não pode ser desfeita.',
+      confirmLabel: 'Excluir pasta',
+    });
+    if (!ok) return;
     try {
       await teacherActivities.deleteTopic(topic.id);
       toast.success('Pasta excluída.');

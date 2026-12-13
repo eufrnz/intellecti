@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Eye, EyeOff, BookOpen, GraduationCap, Mail, Lock, User, ChevronRight, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
@@ -7,6 +7,19 @@ import { useRegisterStudent } from '../../hooks/useRegisterStudent';
 import { useRegisterTeacher } from '../../hooks/useRegisterTeacher';
 import type { NavigationProps } from '../../App';
 import { BRAND_NAME, GRADIENTS, THEME_COLORS } from '../../constants/theme';
+import { SESSION_EXPIRED_FLAG } from '../../services/http';
+
+/** Marca oficial (logo navy e vermelho) — a mesma da barra lateral. */
+function BrandMark({ size = 36, onDark = false }: { size?: number; onDark?: boolean }) {
+  return (
+    <span
+      className="rounded-xl flex items-center justify-center flex-shrink-0"
+      style={{ width: size + 8, height: size + 8, background: onDark ? '#FFFFFF' : 'transparent' }}
+    >
+      <img src="/logo.svg" alt="" style={{ width: size, height: size }} className="object-contain" />
+    </span>
+  );
+}
 
 interface AuthPagesProps extends NavigationProps {
   setUserRole: (role: 'teacher' | 'student') => void;
@@ -14,7 +27,7 @@ interface AuthPagesProps extends NavigationProps {
 
 function LoginIllustration() {
   return (
-    <svg viewBox="0 0 480 400" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full max-w-md">
+    <svg aria-hidden="true" viewBox="0 0 480 400" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-full max-w-md">
       <rect width="480" height="400" rx="24" fill="url(#bg-grad)" />
       <defs>
         <linearGradient id="bg-grad" x1="0" y1="0" x2="480" y2="400" gradientUnits="userSpaceOnUse">
@@ -64,6 +77,14 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
   const [showConfirm, setShowConfirm] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  // Aviso após o redirecionamento por sessão expirada (401).
+  useEffect(() => {
+    if (sessionStorage.getItem(SESSION_EXPIRED_FLAG)) {
+      sessionStorage.removeItem(SESSION_EXPIRED_FLAG);
+      toast.warning('Sua sessão expirou. Entre novamente para continuar.', { id: 'session-expired' });
+    }
+  }, []);
+
   const navigateToRoute = (path: string) => {
     if (path === '/student/home') {
       navigate('student/dashboard');
@@ -112,7 +133,7 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
 
   const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
     if (!loginFormData.username || !loginFormData.password) {
-      toast.error('Please fill in all fields');
+      toast.error('Preencha usuário e senha.');
       return;
     }
 
@@ -121,19 +142,19 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
 
   const handleRegister = (e: React.FormEvent<HTMLFormElement>) => {
     if (!selectedRole) {
-      toast.error('Please select a role first');
+      toast.error('Escolha primeiro se você é professor ou aluno.');
       return;
     }
 
     if (selectedRole === 'student') {
       const { firstName, lastName, username, email, password } = studentFormData;
       if (!firstName || !lastName || !username || !email || !password) {
-        toast.error('Please fill in all fields');
+        toast.error('Preencha todos os campos.');
         return;
       }
 
       if (password !== confirmPassword) {
-        toast.error('Passwords do not match');
+        toast.error('As senhas não coincidem.');
         return;
       }
 
@@ -143,19 +164,19 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
 
     const { username, email, password } = teacherFormData;
     if (!username || !email || !password) {
-      toast.error('Please fill in all fields');
+      toast.error('Preencha todos os campos.');
       return;
     }
 
     if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
+      toast.error('As senhas não coincidem.');
       return;
     }
 
     void handleTeacherSubmit(e);
   };
 
-  const inputClass = 'w-full px-4 py-3 rounded-xl border placeholder:text-[#6C6C8C] focus:outline-none transition-all';
+  const inputClass = 'w-full px-4 py-3 rounded-xl border border-[#D9D9D9] text-[#131336] placeholder:text-[#6C6C8C] focus:outline-none focus:border-[#1E88E5] focus:ring-2 focus:ring-[#1E88E5]/15 transition-[border-color,box-shadow]';
 
   if (currentView === 'login') {
     return (
@@ -169,92 +190,74 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
           </div>
           <div className="relative z-10 text-center">
             <div className="flex items-center justify-center gap-3 mb-8">
-              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-                <BookOpen className="w-6 h-6 text-white" />
-              </div>
+              <BrandMark size={32} onDark />
               <span className="text-white text-2xl" style={{fontWeight: 700}}>{BRAND_NAME}</span>
             </div>
             <LoginIllustration />
-            <h2 className="text-white text-2xl mt-8 mb-3" style={{fontWeight: 700}}>Master English Together</h2>
-            <p className="text-white/70 text-base max-w-xs mx-auto">Connect teachers and students in a modern, engaging learning experience.</p>
-            <div className="flex items-center justify-center gap-6 mt-8">
-              {[
-                { label: '2,400+', sub: 'Students' },
-                { label: '180+', sub: 'Teachers' },
-                { label: '98%', sub: 'Satisfaction' },
-              ].map(s => (
-                <div key={s.sub} className="text-center">
-                  <div className="text-white text-xl" style={{fontWeight: 700}}>{s.label}</div>
-                  <div className="text-white/60 text-sm">{s.sub}</div>
-                </div>
-              ))}
-            </div>
+            <h2 className="text-white text-2xl mt-8 mb-3" style={{fontWeight: 700}}>Aprenda inglês um dia de cada vez</h2>
+            <p className="text-white/70 text-base max-w-xs mx-auto">Planos de estudo diários, atividades e o acompanhamento do seu professor em um só lugar.</p>
           </div>
         </div>
 
         {/* Right form panel */}
         <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
             className="w-full max-w-md"
           >
             {/* Mobile logo */}
             <div className="flex items-center gap-3 mb-8 lg:hidden">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{background: GRADIENTS.brand}}>
-                <BookOpen className="w-5 h-5 text-white" />
-              </div>
+              <BrandMark size={32} />
               <span className="text-xl" style={{fontWeight: 700, color: THEME_COLORS.text}}>{BRAND_NAME}</span>
             </div>
 
             <div className="mb-8">
-              <h1 className="text-3xl mb-2" style={{fontWeight: 700, color: THEME_COLORS.text}}>Welcome back</h1>
-              <p className="text-sm" style={{color: THEME_COLORS.muted}}>Sign in to continue your learning journey</p>
+              <h1 className="text-3xl mb-2" style={{fontWeight: 700, color: THEME_COLORS.text}}>Bem-vindo de volta</h1>
+              <p className="text-sm" style={{color: THEME_COLORS.muted}}>Entre para continuar seus estudos.</p>
             </div>
 
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex-1 h-px" style={{backgroundColor: THEME_COLORS.border}}/>
-              <span className="text-sm" style={{color: THEME_COLORS.muted}}>or sign in with email</span>
-              <div className="flex-1 h-px" style={{backgroundColor: THEME_COLORS.border}}/>
-            </div>
-
-            <form onSubmit={handleLogin} className="space-y-4" autoComplete="off">
+            <form onSubmit={handleLogin} className="space-y-4" noValidate>
               <div>
-                <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Username</label>
+                <label htmlFor="login-username" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Usuário</label>
                 <div className="relative">
                   <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{color: THEME_COLORS.muted}} />
                   <input
+                    id="login-username"
                     type="text"
                     name="username"
-                    placeholder="your username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="seu usuário"
                     value={loginFormData.username}
                     onChange={handleLoginChange}
-                    className={inputClass + ' pl-10'}
-                    style={{ backgroundColor: THEME_COLORS.surface, color: THEME_COLORS.text, borderColor: THEME_COLORS.border }}
+                    className={inputClass + ' pl-10 bg-[#F8F6F6] focus:bg-white'}
                   />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-sm" style={{fontWeight: 500, color: '#374151'}}>Password</label>
-                  <button type="button" className="text-sm hover:underline" style={{fontWeight: 500, color: THEME_COLORS.blue}}>Forgot password?</button>
-                </div>
+                <label htmlFor="login-password" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Senha</label>
                 <div className="relative">
                   <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{color: THEME_COLORS.muted}} />
                   <input
+                    id="login-password"
                     type={showPassword ? 'text' : 'password'}
                     name="password"
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     value={loginFormData.password}
                     onChange={handleLoginChange}
-                    className={inputClass + ' pl-10 pr-10'}
-                    style={{ backgroundColor: THEME_COLORS.surface, color: THEME_COLORS.text, borderColor: THEME_COLORS.border }}
+                    className={inputClass + ' pl-10 pr-12 bg-[#F8F6F6] focus:bg-white'}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#6B7280]"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#6C6C8C] hover:text-[#131336]"
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    aria-pressed={showPassword}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
                   </button>
@@ -264,21 +267,22 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
               <button
                 type="submit"
                 disabled={loginIsLoading}
-                className="w-full py-3.5 rounded-xl text-white transition-all hover:opacity-90 active:scale-[0.98] shadow-lg mt-2 disabled:cursor-not-allowed disabled:opacity-70"
-                style={{background: GRADIENTS.brand, fontWeight: 600, boxShadow: `0 18px 32px ${THEME_COLORS.blue}20`}}
+                className="w-full py-3.5 rounded-xl text-white hover:opacity-90 mt-2 disabled:cursor-not-allowed disabled:opacity-70"
+                style={{background: GRADIENTS.brand, fontWeight: 600, boxShadow: `0 12px 24px -8px ${THEME_COLORS.blue}55`}}
               >
-                {loginIsLoading ? 'Signing in...' : 'Sign In'}
+                {loginIsLoading ? 'Entrando…' : 'Entrar'}
               </button>
             </form>
 
             <p className="text-center text-sm mt-6" style={{color: THEME_COLORS.muted}}>
-              Don't have an account?{' '}
+              Ainda não tem conta?{' '}
               <button
+                type="button"
                 onClick={() => navigate('register')}
-                className="hover:underline"
-                style={{fontWeight: 600}}
+                className="hover:underline underline-offset-2"
+                style={{fontWeight: 600, color: THEME_COLORS.blue}}
               >
-                Create account
+                Criar conta
               </button>
             </p>
           </motion.div>
@@ -291,32 +295,32 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
   return (
     <div className="min-h-screen flex items-center justify-center p-6" style={{ backgroundColor: THEME_COLORS.surface }}>
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
         className="w-full max-w-2xl"
       >
         <div className="flex items-center gap-3 mb-8 justify-center">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{background: GRADIENTS.brand}}>
-            <BookOpen className="w-5 h-5 text-white" />
-          </div>
+          <BrandMark size={32} />
           <span className="text-xl" style={{fontWeight: 700, color: THEME_COLORS.text}}>{BRAND_NAME}</span>
         </div>
 
         {/* Steps indicator */}
-        <div className="flex items-center justify-center gap-3 mb-8">
+        <div className="flex items-center justify-center gap-3 mb-8" aria-label={`Etapa ${registerStep} de 2`}>
           {[1, 2].map(step => (
             <div key={step} className="flex items-center gap-3">
               <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-sm transition-all"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-sm transition-colors"
+                aria-current={registerStep === step ? 'step' : undefined}
                 style={{
-                  background: registerStep >= step ? 'linear-gradient(135deg, #1E88E5, #42A5F5)' : '#E5E7EB',
+                  background: registerStep >= step ? THEME_COLORS.blue : '#E5E7EB',
                   color: registerStep >= step ? 'white' : '#6B7280',
                   fontWeight: 600
                 }}
               >
                 {step}
               </div>
-              {step === 1 && <div className="w-16 h-0.5 rounded" style={{background: registerStep === 2 ? '#1E88E5' : '#E5E7EB'}}/>}
+              {step === 1 && <div className="w-16 h-0.5 rounded" style={{background: registerStep === 2 ? THEME_COLORS.blue : '#E5E7EB'}}/>}
             </div>
           ))}
         </div>
@@ -325,46 +329,48 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
           {registerStep === 1 && (
             <motion.div
               key="step1"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
               className="text-center"
             >
-              <h1 className="text-3xl mb-2" style={{fontWeight: 700, color: THEME_COLORS.text}}>Join {BRAND_NAME}</h1>
-              <p className="text-sm mb-8" style={{color: THEME_COLORS.muted}}>Choose your role to get started</p>
+              <h1 className="text-3xl mb-2" style={{fontWeight: 700, color: THEME_COLORS.text}}>Crie sua conta no {BRAND_NAME}</h1>
+              <p className="text-sm mb-8" style={{color: THEME_COLORS.muted}}>Primeiro, conte quem você é.</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg mx-auto">
                 {[
                   {
                     role: 'teacher' as const,
                     icon: GraduationCap,
-                    title: 'Teacher',
-                    desc: 'Create study plans, manage students, track progress',
+                    title: 'Sou professor',
+                    desc: 'Monte planos de estudo, atribua aos alunos e acompanhe cada um.',
                     color: THEME_COLORS.blue,
                     bg: `${THEME_COLORS.blue}15`,
-                    features: ['Create study plans', 'Assign lessons & quizzes', 'Track student progress', 'View analytics'],
+                    features: ['Planos de estudo por dia', 'Biblioteca de atividades', 'Correção com feedback', 'Progresso de cada aluno'],
                   },
                   {
                     role: 'student' as const,
                     icon: BookOpen,
-                    title: 'Student',
-                    desc: 'Access lessons, complete assignments, track your progress',
+                    title: 'Sou aluno',
+                    desc: 'Estude o que seu professor preparou e acompanhe sua evolução.',
                     color: THEME_COLORS.blueDark,
                     bg: `${THEME_COLORS.blueDark}10`,
-                    features: ['Access assignments', 'Complete lessons & quizzes', 'Track your progress', 'View grades'],
+                    features: ['Plano de estudo do dia', 'Quizzes, vídeos e jogos', 'Sequência de dias e pontos', 'Notas e feedback'],
                   },
                 ].map(({ role, icon: Icon, title, desc, color, bg, features }) => (
                   <button
                     key={role}
+                    type="button"
                     onClick={() => handleRoleSelect(role)}
-                    className="p-6 rounded-2xl border-2 text-left transition-all hover:scale-[1.02] hover:shadow-lg group"
+                    className="p-6 rounded-2xl border-2 text-left hover:border-[#081774] hover:shadow-lg group"
                     style={{
                       borderColor: selectedRole === role ? color : '#E5E7EB',
                       background: selectedRole === role ? bg : 'white',
                     }}
                   >
                     <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-4" style={{background: color + '20'}}>
-                      <Icon className="w-6 h-6" style={{color}} />
+                      <Icon className="w-6 h-6" style={{color}} aria-hidden="true" />
                     </div>
                     <h3 className="text-lg mb-1" style={{fontWeight: 700, color: '#111827'}}>{title}</h3>
                     <p className="text-sm text-[#6B7280] mb-4">{desc}</p>
@@ -377,16 +383,16 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                       ))}
                     </ul>
                     <div className="flex items-center gap-1.5 mt-4" style={{color, fontWeight: 600}}>
-                      <span className="text-sm">Get started</span>
-                      <ChevronRight className="w-4 h-4"/>
+                      <span className="text-sm">Continuar</span>
+                      <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true"/>
                     </div>
                   </button>
                 ))}
               </div>
 
               <p className="text-center text-[#6B7280] text-sm mt-6">
-                Already have an account?{' '}
-                <button onClick={() => navigate('login')} className="text-[#1E88E5] hover:underline" style={{fontWeight: 600}}>Sign in</button>
+                Já tem conta?{' '}
+                <button type="button" onClick={() => navigate('login')} className="hover:underline underline-offset-2" style={{fontWeight: 600, color: THEME_COLORS.blue}}>Entrar</button>
               </p>
             </motion.div>
           )}
@@ -394,23 +400,25 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
           {registerStep === 2 && (
             <motion.div
               key="step2"
-              initial={{ opacity: 0, x: 20 }}
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
               className="max-w-md mx-auto"
             >
               <button
+                type="button"
                 onClick={() => setRegisterStep(1)}
-                className="flex items-center gap-2 text-[#6B7280] hover:text-[#111827] mb-6 text-sm transition-colors"
+                className="flex items-center gap-2 text-[#6C6C8C] hover:text-[#131336] mb-6 text-sm py-2"
               >
-                <ArrowLeft className="w-4 h-4"/>
-                Back to role selection
+                <ArrowLeft className="w-4 h-4" aria-hidden="true"/>
+                Voltar para a escolha de perfil
               </button>
 
               <div className="flex items-center gap-3 mb-6">
                 <div
                   className="w-10 h-10 rounded-xl flex items-center justify-center"
-                  style={{background: selectedRole === 'teacher' ? '#1E88E5' : '#42A5F5', opacity: 0.15 + 0.85}}
+                  style={{background: selectedRole === 'teacher' ? THEME_COLORS.blue : THEME_COLORS.blueDark}}
                 >
                   {selectedRole === 'teacher'
                     ? <GraduationCap className="w-5 h-5 text-white"/>
@@ -418,31 +426,35 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                   }
                 </div>
                 <div>
-                  <h1 className="text-xl" style={{fontWeight: 700, color: '#111827'}}>Create your account</h1>
-                  <p className="text-sm text-[#6B7280]">Registering as a {selectedRole}</p>
+                  <h1 className="text-xl" style={{fontWeight: 700, color: '#111827'}}>Seus dados de acesso</h1>
+                  <p className="text-sm text-[#6C6C8C]">Cadastro como {selectedRole === 'teacher' ? 'professor' : 'aluno'}</p>
                 </div>
               </div>
 
-              <form onSubmit={handleRegister} className="space-y-4" autoComplete="off">
+              <form onSubmit={handleRegister} className="space-y-4" noValidate>
                 {selectedRole === 'student' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>First name</label>
+                      <label htmlFor="reg-first" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Nome</label>
                       <input
                         type="text"
+                        id="reg-first"
                         name="firstName"
-                        placeholder="John"
+                        autoComplete="given-name"
+                        placeholder="Ana"
                         value={studentFormData.firstName}
                         onChange={handleStudentChange}
                         className={inputClass}
                       />
                     </div>
                     <div>
-                      <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Last name</label>
+                      <label htmlFor="reg-last" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Sobrenome</label>
                       <input
                         type="text"
+                        id="reg-last"
                         name="lastName"
-                        placeholder="Doe"
+                        autoComplete="family-name"
+                        placeholder="Souza"
                         value={studentFormData.lastName}
                         onChange={handleStudentChange}
                         className={inputClass}
@@ -452,13 +464,15 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                 )}
 
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Email address</label>
+                  <label htmlFor="reg-email" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>E-mail</label>
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]"/>
                     <input
+                      id="reg-email"
                       type="email"
                       name="email"
-                      placeholder="you@example.com"
+                      autoComplete="email"
+                      placeholder="voce@exemplo.com"
                       value={selectedRole === 'student' ? studentFormData.email : teacherFormData.email}
                       onChange={selectedRole === 'student' ? handleStudentChange : handleTeacherChange}
                       className={inputClass + ' pl-10'}
@@ -467,13 +481,17 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                 </div>
 
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Username</label>
+                  <label htmlFor="reg-username" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Usuário</label>
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]"/>
                     <input
                       type="text"
+                      id="reg-username"
                       name="username"
-                      placeholder="johndoe"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      placeholder="anasouza"
                       value={selectedRole === 'student' ? studentFormData.username : teacherFormData.username}
                       onChange={selectedRole === 'student' ? handleStudentChange : handleTeacherChange}
                       className={inputClass + ' pl-10'}
@@ -482,29 +500,33 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                 </div>
 
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Password</label>
+                  <label htmlFor="reg-password" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Senha</label>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]"/>
                     <input
                       type={showPassword ? 'text' : 'password'}
+                      id="reg-password"
                       name="password"
-                      placeholder="Min. 8 characters"
+                      autoComplete="new-password"
+                      aria-describedby="reg-password-hint"
+                      placeholder="Mínimo de 8 caracteres"
                       value={selectedRole === 'student' ? studentFormData.password : teacherFormData.password}
                       onChange={selectedRole === 'student' ? handleStudentChange : handleTeacherChange}
-                      className={inputClass + ' pl-10 pr-10'}
+                      className={inputClass + ' pl-10 pr-12'}
                     />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#6C6C8C] hover:text-[#131336]" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword}>
                       {showPassword ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
                     </button>
                   </div>
+                  <p id="reg-password-hint" className="text-xs mt-1.5" style={{color: THEME_COLORS.muted}}>Use ao menos 8 caracteres, incluindo um caractere especial (ex.: @, #, !).</p>
                 </div>
 
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Confirm password</label>
+                  <label htmlFor="reg-confirm" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Confirme a senha</label>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]"/>
-                    <input type={showConfirm ? 'text' : 'password'} placeholder="Repeat password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={inputClass + ' pl-10 pr-10'}/>
-                    <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#9CA3AF]">
+                    <input id="reg-confirm" autoComplete="new-password" type={showConfirm ? 'text' : 'password'} placeholder="Repita a senha" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={inputClass + ' pl-10 pr-12'}/>
+                    <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center rounded-lg text-[#6C6C8C] hover:text-[#131336]" aria-label={showConfirm ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showConfirm}>
                       {showConfirm ? <EyeOff className="w-4 h-4"/> : <Eye className="w-4 h-4"/>}
                     </button>
                   </div>
@@ -513,17 +535,12 @@ export function AuthPages({ currentView, navigate, setUserRole }: AuthPagesProps
                 <button
                   type="submit"
                   disabled={selectedRole === 'student' ? studentIsLoading : teacherIsLoading}
-                  className="w-full py-3.5 rounded-xl text-white transition-all hover:opacity-90 active:scale-[0.98] shadow-lg shadow-[#1E88E5]/20 mt-2 disabled:cursor-not-allowed disabled:opacity-70"
-                  style={{background: 'linear-gradient(135deg, #1E88E5, #42A5F5)', fontWeight: 600}}
+                  className="w-full py-3.5 rounded-xl text-white hover:opacity-90 mt-2 disabled:cursor-not-allowed disabled:opacity-70"
+                  style={{background: GRADIENTS.brand, fontWeight: 600, boxShadow: `0 12px 24px -8px ${THEME_COLORS.blue}55`}}
                 >
-                  {selectedRole === 'student' ? (studentIsLoading ? 'Creating account...' : 'Create Account') : (teacherIsLoading ? 'Creating account...' : 'Create Account')}
+                  {(selectedRole === 'student' ? studentIsLoading : teacherIsLoading) ? 'Criando conta…' : 'Criar conta'}
                 </button>
 
-                <p className="text-center text-[#6B7280] text-xs">
-                  By creating an account you agree to our{' '}
-                  <button type="button" className="text-[#1E88E5]">Terms</button> and{' '}
-                  <button type="button" className="text-[#1E88E5]">Privacy Policy</button>
-                </p>
               </form>
             </motion.div>
           )}

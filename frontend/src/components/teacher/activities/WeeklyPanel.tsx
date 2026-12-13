@@ -4,7 +4,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { TYPE_LABELS, formatDate, teacherActivities, type TeacherWeeklyActivityDTO } from '../../../services/activityService';
 import { ListSkeleton } from '../../shared/Skeletons';
-import { TypeBadge, errorText } from '../../shared/activityUi';
+import { TypeBadge } from '../../shared/activityUi';
+import { errorText } from '../../shared/activityStyles';
 
 function isoDate(d: Date) {
   const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -17,11 +18,13 @@ export function WeeklyPanel() {
   const [items, setItems] = useState<TeacherWeeklyActivityDTO[] | null>(null);
 
   useEffect(() => {
-    setItems(null);
     teacherActivities.weekly(isoDate(reference)).then(setItems).catch((e) => { toast.error(errorText(e)); setItems([]); });
   }, [reference]);
 
-  const shift = (days: number) => setReference((d) => new Date(d.getTime() + days * 86400000));
+  const shift = (days: number) => {
+    setItems(null);
+    setReference((d) => new Date(d.getTime() + days * 86400000));
+  };
   const monday = new Date(reference);
   monday.setDate(reference.getDate() - ((reference.getDay() + 6) % 7));
   const sunday = new Date(monday.getTime() + 6 * 86400000);

@@ -10,7 +10,9 @@ import {
 import { ACCEPTED_FILE_TYPES, MAX_FILE_SIZE_MB } from '../../../services/fileService';
 import { AttachmentList, AttachmentsHeader } from '../../shared/Attachments';
 import { DetailSkeleton } from '../../shared/Skeletons';
-import { TypeBadge, errorText, inputClass } from '../../shared/activityUi';
+import { TypeBadge } from '../../shared/activityUi';
+import { errorText, inputClass } from '../../shared/activityStyles';
+import { confirmAction } from '../../shared/confirm';
 
 export function StudentActivityView() {
   const { activityId = '' } = useParams<{ activityId: string }>();
@@ -29,6 +31,8 @@ export function StudentActivityView() {
     }
   }, [activityId, navigate]);
 
+  // Carregamento inicial: o setState só acontece depois do await (assíncrono), não durante o efeito.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   if (!activity || submission === undefined) return <div className="p-4 lg:p-6 max-w-4xl mx-auto"><DetailSkeleton /></div>;
@@ -205,8 +209,26 @@ function QuizForm({ activity, retake, onSubmitted }: { activity: ActivityDTO; re
   const answered = activity.questions.filter((q) => (answers[q.id] ?? '').trim()).length;
 
   const send = async () => {
-    if (answered < activity.questions.length && !confirm('Algumas questões estão em branco. Enviar mesmo assim?')) return;
-    if (activity.type === 'KNOWLEDGE_TEST' && !confirm('O teste permite apenas uma tentativa. Enviar agora?')) return;
+    if (answered < activity.questions.length) {
+      const ok = await confirmAction({
+        tone: 'warning',
+        title: 'Há questões em branco',
+        description: `Você respondeu ${answered} de ${activity.questions.length}. Questões em branco contam como erradas.`,
+        confirmLabel: 'Enviar mesmo assim',
+        cancelLabel: 'Continuar respondendo',
+      });
+      if (!ok) return;
+    }
+    if (activity.type === 'KNOWLEDGE_TEST') {
+      const ok = await confirmAction({
+        tone: 'warning',
+        title: 'Enviar o teste agora?',
+        description: 'O teste de conhecimento permite apenas uma tentativa. Depois de enviar, não será possível refazer.',
+        confirmLabel: 'Enviar teste',
+        cancelLabel: 'Revisar respostas',
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       onSubmitted(await studentActivities.submitQuiz(activity.id,

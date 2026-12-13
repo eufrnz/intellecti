@@ -4,7 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDate, studentActivities, type WeeklyReviewDTO } from '../../../services/activityService';
 import { ListSkeleton } from '../../shared/Skeletons';
-import { errorText } from '../../shared/activityUi';
+import { errorText } from '../../shared/activityStyles';
 import { ActivityRow } from './ActivityRow';
 
 function isoDate(d: Date) {
@@ -18,11 +18,14 @@ export function WeeklyReview() {
   const [week, setWeek] = useState<WeeklyReviewDTO | null>(null);
 
   useEffect(() => {
-    setWeek(null);
     studentActivities.weekly(isoDate(reference)).then(setWeek).catch((e) => { toast.error(errorText(e)); });
   }, [reference]);
 
-  const shift = (days: number) => setReference((d) => new Date(d.getTime() + days * 86400000));
+  // Limpa a semana atual no clique (não no efeito) para mostrar o carregamento da próxima.
+  const shift = (days: number) => {
+    setWeek(null);
+    setReference((d) => new Date(d.getTime() + days * 86400000));
+  };
   const percent = week && week.totalPoints > 0 ? Math.round((week.earnedPoints / week.totalPoints) * 100) : 0;
 
   return (

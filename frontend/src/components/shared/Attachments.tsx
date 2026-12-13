@@ -5,6 +5,7 @@ import {
   ACCEPTED_FILE_TYPES, MAX_FILE_SIZE_MB, deleteAttachment, formatFileSize, openAttachment, uploadFile,
   type AttachmentDTO,
 } from '../../services/fileService';
+import { confirmAction } from './confirm';
 
 function iconFor(contentType: string) {
   if (contentType.startsWith('image/')) return FileImage;
@@ -64,7 +65,12 @@ export function AttachmentList({ attachments, canDelete = false, onDeleted }: At
                 {canDelete && (
                   <button type="button" title="Remover" className="text-[#9CA3AF] hover:text-[#EF4444]"
                           onClick={() => handle(attachment.id, async () => {
-                            if (!confirm(`Remover "${attachment.name}"?`)) return;
+                            const ok = await confirmAction({
+                              title: 'Remover este arquivo?',
+                              description: `"${attachment.name}" será removido e não poderá ser recuperado.`,
+                              confirmLabel: 'Remover',
+                            });
+                            if (!ok) return;
                             await deleteAttachment(attachment.id);
                             onDeleted?.(attachment.id);
                             toast.success('Arquivo removido.');

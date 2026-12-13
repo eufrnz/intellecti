@@ -1,6 +1,6 @@
 import { CheckCircle2, ChevronRight, Clock, Lock } from 'lucide-react';
 import { TYPE_LABELS, formatDate, type ActivityDTO } from '../../../services/activityService';
-import { TYPE_STYLE } from '../../shared/activityUi';
+import { TYPE_STYLE } from '../../shared/activityStyles';
 
 /** Linha de atividade com o status da entrega do aluno. */
 export function ActivityRow({ activity, onOpen, showTopic = false }: { activity: ActivityDTO; onOpen: () => void; showTopic?: boolean }) {

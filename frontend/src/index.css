@@ -1,1 +1,59 @@
 @import "tailwindcss";
+
+/*
+ * Base da identidade Intellecti: as cores vêm de constants/theme.ts
+ * (navy #081774, azul de ação #1E88E5, texto #131336, superfície #F8F6F6).
+ * Aqui ficam só os detalhes de navegador que nenhum componente desenha.
+ */
+:root {
+  --brand-navy: #081774;
+  --brand-action: #1E88E5;
+  --brand-text: #131336;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  color: var(--brand-text);
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgb(30 136 229 / 0.18);
+  color: var(--brand-text);
+}
+
+/* Foco visível e consistente para teclado (o mouse não mostra o anel). */
+:where(button, a, [role="button"], [role="tab"], summary, input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--brand-action);
+  outline-offset: 2px;
+}
+
+/* Resposta tátil ao pressionar: confirma que o clique foi ouvido. */
+:where(button:not(:disabled)) {
+  transition-property: color, background-color, border-color, opacity, box-shadow, transform;
+  transition-duration: 160ms;
+  transition-timing-function: var(--ease-out);
+}
+:where(button:not(:disabled)):active {
+  transform: scale(0.97);
+}
+
+/* Números de placares, pontos e datas não "dançam" ao mudar. */
+.tabular-nums,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #6C6C8C;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Pulsos decorativos param; spinners de carregamento continuam (indicam status). */
+  .animate-pulse {
+    animation: none;
+  }
+  :where(button:not(:disabled)):active {
+    transform: none;
+  }
+}

@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { ACTIVITY_TYPES, AUDIENCE_LABELS, CATEGORY_LABELS, TYPE_LABELS, studentActivities, type TopicDTO } from '../../../services/activityService';
 import { DetailSkeleton } from '../../shared/Skeletons';
-import { TYPE_STYLE, errorText } from '../../shared/activityUi';
+import { TYPE_STYLE, errorText } from '../../shared/activityStyles';
 import { ActivityRow } from './ActivityRow';
 
 export function StudentTopicView() {

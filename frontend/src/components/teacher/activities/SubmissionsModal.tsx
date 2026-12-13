@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { teacherActivities, type ActivityDTO, type SubmissionDTO } from '../../../services/activityService';
 import { AttachmentList } from '../../shared/Attachments';
 import { ListSkeleton } from '../../shared/Skeletons';
-import { errorText, inputClass } from '../../shared/activityUi';
+import { errorText, inputClass } from '../../shared/activityStyles';
 
 export function SubmissionsModal({ activity, onClose }: { activity: ActivityDTO; onClose: () => void }) {
   const [submissions, setSubmissions] = useState<SubmissionDTO[] | null>(null);

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { registerTeacher, type TeacherRequest, } from "../services/teacherService";
 
 export function useRegisterTeacher(navigateOverride?: (path: string) => void) {
-  const routerNavigate = useInRouterContext() ? useNavigate() : undefined;
+  const routerNavigate = useNavigate();
   const navigate = navigateOverride ?? routerNavigate;
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState<TeacherRequest>({
@@ -26,9 +26,9 @@ export function useRegisterTeacher(navigateOverride?: (path: string) => void) {
       await registerTeacher(formData);
       toast.success("Professor cadastrado com sucesso!");
       navigate?.("/"); // Redireciona para o login após sucesso
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Erro ao conectar à API:", error);
-      toast.error(error.message || "Erro no cadastro do professor.");
+      toast.error((error instanceof Error && error.message) || "Erro no cadastro do professor.");
     } finally {
       setIsLoading(false);
     }
