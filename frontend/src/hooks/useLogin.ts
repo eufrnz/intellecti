@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useInRouterContext, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import { toast } from "sonner";
 import { loginUser, type LoginRequest } from "../services/authService";
@@ -12,7 +12,7 @@ interface DecodedToken {
 }
 
 export function useLogin(navigateOverride?: (path: string) => void) {
-  const routerNavigate = useInRouterContext() ? useNavigate() : undefined;
+  const routerNavigate = useNavigate();
   const navigate = navigateOverride ?? routerNavigate;
   const [formData, setFormData] = useState<LoginRequest>({
     username: "",
@@ -35,6 +35,7 @@ export function useLogin(navigateOverride?: (path: string) => void) {
       if (data.token) {
         localStorage.setItem(LOCAL_STORAGE_KEYS.TOKEN, data.token);
         localStorage.setItem(LOCAL_STORAGE_KEYS.USERNAME, data.username);
+        localStorage.removeItem(LOCAL_STORAGE_KEYS.DISPLAY_NAME);
 
         const decoded: DecodedToken = jwtDecode(data.token);
         const userRole = normalizeRole(decoded.role || (decoded.roles && decoded.roles[0]) || "");
@@ -53,9 +54,9 @@ export function useLogin(navigateOverride?: (path: string) => void) {
       } else {
         toast.error("Erro: Token não recebido do servidor.");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Erro ao fazer login:", error);
-      toast.error(error.message || "Não foi possível conectar ao servidor.");
+      toast.error((error instanceof Error && error.message) || "Não foi possível conectar ao servidor.");
     } finally {
       setIsLoading(false);
     }

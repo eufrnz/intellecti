@@ -3,6 +3,8 @@ export const LOCAL_STORAGE_KEYS = {
   USERNAME: 'username',
   ROLE: 'role',
   CURRENT_VIEW: 'currentView',
+  /** Nome para exibir no menu (nome e sobrenome, quando a conta tiver). */
+  DISPLAY_NAME: 'displayName',
 } as const;
 
 export const AUTH_ROLES = {

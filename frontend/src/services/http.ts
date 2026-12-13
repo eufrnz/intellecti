@@ -24,12 +24,28 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
   return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
 }
 
+/** Marca lida pela tela de login para avisar que a sessão expirou (o reload apagaria um toast). */
+export const SESSION_EXPIRED_FLAG = 'intellecti-session-expired';
+
 function clearSessionAndRedirect() {
   localStorage.removeItem(LOCAL_STORAGE_KEYS.TOKEN);
   localStorage.removeItem(LOCAL_STORAGE_KEYS.USERNAME);
   localStorage.removeItem(LOCAL_STORAGE_KEYS.ROLE);
+  localStorage.removeItem(LOCAL_STORAGE_KEYS.DISPLAY_NAME);
   if (!window.location.pathname.startsWith('/login')) {
+    sessionStorage.setItem(SESSION_EXPIRED_FLAG, '1');
     window.location.assign('/login');
+  }
+}
+
+const NETWORK_ERROR = 'Sem conexão com o servidor. Verifique sua internet e tente novamente.';
+
+/** fetch que troca o "Failed to fetch" do navegador por uma mensagem clara em português. */
+async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR);
   }
 }
 
@@ -58,7 +74,7 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
   const { method = 'GET', body, formData, errorMessage = 'Não foi possível completar a operação.', skipAuthRedirect } = options;
 
   const headers = authHeaders(body !== undefined ? { 'Content-Type': 'application/json' } : {});
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await safeFetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
     body: formData ?? (body !== undefined ? JSON.stringify(body) : undefined),
@@ -83,7 +99,7 @@ export async function apiRequest<T = void>(path: string, options: RequestOptions
 
 /** Baixa um arquivo autenticado e devolve um object URL (para <img>, <a download>, etc.). */
 export async function fetchBlobUrl(path: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
+  const response = await safeFetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
   if (!response.ok) {
     throw await parseError(response, 'Não foi possível baixar o arquivo.');
   }

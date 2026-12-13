@@ -10,7 +10,9 @@ public class TeacherMapper {
         return new TeacherResponseGetMeDTO(
                 teacher.getId(),
                 teacher.getUser().getUsername(),
-                teacher.getUser().getEmail()
+                teacher.getUser().getEmail(),
+                teacher.getFirstName(),
+                teacher.getLastName()
         );
     }
 }

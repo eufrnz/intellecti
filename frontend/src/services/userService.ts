@@ -16,6 +16,8 @@ export interface TeacherResponseGetMeDTO {
   id: string;
   username: string;
   email: string;
+  firstName?: string | null;
+  lastName?: string | null;
 }
 
 export function fetchStudentMe(): Promise<StudentResponseGetAllDTO> {
