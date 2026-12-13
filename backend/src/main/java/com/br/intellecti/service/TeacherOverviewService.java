@@ -20,11 +20,16 @@ import com.br.intellecti.repository.StudentRepository;
 import com.br.intellecti.repository.StudyPlanRepository;
 import com.br.intellecti.service.activities.PointsService;
 import com.br.intellecti.service.activities.WeeklyReviewService;
+import com.br.intellecti.service.achievements.AchievementService;
+import com.br.intellecti.models.enums.ActivityCategory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,13 +50,15 @@ public class TeacherOverviewService {
     private final StudentMapper studentMapper;
     private final ActivityMapper activityMapper;
     private final FileStorageService fileStorageService;
+    private final AchievementService achievementService;
     private final Clock clock;
 
     public TeacherOverviewService(StudentRepository studentRepository, StudyPlanRepository studyPlanRepository,
                                   AssignmentRepository assignmentRepository, ActivityTopicRepository topicRepository,
                                   ActivitySubmissionRepository submissionRepository, PointsService pointsService,
                                   StudentMapper studentMapper, ActivityMapper activityMapper,
-                                  FileStorageService fileStorageService, Clock clock) {
+                                  FileStorageService fileStorageService, AchievementService achievementService,
+                                  Clock clock) {
         this.studentRepository = studentRepository;
         this.studyPlanRepository = studyPlanRepository;
         this.assignmentRepository = assignmentRepository;
@@ -61,11 +68,12 @@ public class TeacherOverviewService {
         this.studentMapper = studentMapper;
         this.activityMapper = activityMapper;
         this.fileStorageService = fileStorageService;
+        this.achievementService = achievementService;
         this.clock = clock;
     }
 
     /** Detalhe de um aluno, limitado às atribuições e atividades do professor logado. */
-    @Transactional(readOnly = true)
+    @Transactional
     public StudentDetailDTO studentDetail(java.util.UUID studentId, String username) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new NotFoundException("Aluno não encontrado."));
@@ -85,7 +93,8 @@ public class TeacherOverviewService {
                 .toList();
         var files = fileStorageService.groupBySubmission(subs.stream().map(ActivitySubmission::getId).toList());
         return new StudentDetailDTO(studentMapper.toDTO(student), points, assignments,
-                subs.stream().map(s -> activityMapper.toSubmissionDTO(s, files.getOrDefault(s.getId(), List.of()), true)).toList());
+                subs.stream().map(s -> activityMapper.toSubmissionDTO(s, files.getOrDefault(s.getId(), List.of()), true)).toList(),
+                achievementService.forStudentId(studentId));
     }
 
     @Transactional(readOnly = true)
@@ -108,7 +117,8 @@ public class TeacherOverviewService {
                 .mapToDouble(s -> s.getScore() * 100.0 / s.getMaxScore()).average().orElse(0));
 
         LocalDate thisWeek = WeeklyReviewService.weekOf(today)[0];
-        long activeThisWeek = studentRepository.findAll().stream()
+        List<Student> students = studentRepository.findAll();
+        long activeThisWeek = students.stream()
                 .filter(st -> st.getLastLoginDate() != null && !st.getLastLoginDate().isBefore(thisWeek))
                 .count();
 
@@ -119,8 +129,11 @@ public class TeacherOverviewService {
             List<ActivitySubmission> inWeek = submissions.stream()
                     .filter(s -> !s.getSubmittedAt().toLocalDate().isBefore(start) && s.getSubmittedAt().toLocalDate().isBefore(end))
                     .toList();
+            long active = students.stream()
+                    .filter(st -> st.getLoggedDays().stream().anyMatch(d -> !d.isBefore(start) && d.isBefore(end)))
+                    .count();
             weekly.add(new TeacherOverviewDTO.WeekPoint(start, inWeek.size(),
-                    inWeek.stream().filter(s -> s.getStatus() == SubmissionStatus.GRADED).count()));
+                    inWeek.stream().filter(s -> s.getStatus() == SubmissionStatus.GRADED).count(), active));
         }
 
         List<TeacherOverviewDTO.AssignmentProgress> assignmentProgress = assignments.stream()
@@ -165,7 +178,92 @@ public class TeacherOverviewService {
                 assignmentProgress,
                 hardest,
                 recent,
-                pointsService.ranking().stream().limit(5).toList());
+                pointsService.ranking().stream().limit(5).toList(),
+                attention(students, assignmentStudents, today),
+                achievementService.recent(8),
+                scoreDistribution(graded),
+                categories(submissions));
+    }
+
+    /** Dias sem acesso a partir dos quais o aluno aparece em "Precisam de atenção". */
+    static final int INACTIVE_DAYS = 7;
+    /** Diferença (em pontos percentuais) entre o esperado pelo calendário e o progresso real para "atrasado". */
+    static final double BEHIND_MARGIN = 30;
+
+    List<TeacherOverviewDTO.AttentionStudent> attention(List<Student> students, List<AssignmentStudent> assignmentStudents,
+                                                         LocalDate today) {
+        Map<UUID, List<String>> reasons = new LinkedHashMap<>();
+        for (Student st : students) {
+            if (st.getLastLoginDate() == null) {
+                reasons.computeIfAbsent(st.getId(), k -> new ArrayList<>()).add("Ainda não acessou a plataforma");
+            } else {
+                long days = ChronoUnit.DAYS.between(st.getLastLoginDate(), today);
+                if (days >= INACTIVE_DAYS) {
+                    reasons.computeIfAbsent(st.getId(), k -> new ArrayList<>()).add("Sem acesso há " + days + " dias");
+                }
+            }
+        }
+        for (AssignmentStudent as : assignmentStudents) {
+            if (Boolean.TRUE.equals(as.getCompleted())) {
+                continue;
+            }
+            Assignment a = as.getAssignment();
+            double pct = as.getPercentage() == null ? 0 : as.getPercentage();
+            String title = a.getStudyPlan().getTitle();
+            if (a.getDueDate().isBefore(today)) {
+                reasons.computeIfAbsent(as.getStudent().getId(), k -> new ArrayList<>())
+                        .add("Prazo de \"" + title + "\" encerrado com " + Math.round(pct) + "%");
+            } else if (!a.getAvailableAt().isAfter(today)) {
+                long total = Math.max(1, ChronoUnit.DAYS.between(a.getAvailableAt(), a.getDueDate()) + 1);
+                long elapsed = ChronoUnit.DAYS.between(a.getAvailableAt(), today) + 1;
+                double expected = Math.min(100, elapsed * 100.0 / total);
+                if (expected - pct >= BEHIND_MARGIN) {
+                    reasons.computeIfAbsent(as.getStudent().getId(), k -> new ArrayList<>())
+                            .add("Atrasado em \"" + title + "\": " + Math.round(pct) + "% (esperado ~" + Math.round(expected) + "%)");
+                }
+            }
+        }
+        Map<UUID, Student> byId = students.stream().collect(Collectors.toMap(Student::getId, s -> s));
+        return reasons.entrySet().stream()
+                .filter(e -> byId.containsKey(e.getKey()))
+                .sorted((x, y) -> Integer.compare(y.getValue().size(), x.getValue().size()))
+                .limit(8)
+                .map(e -> {
+                    Student st = byId.get(e.getKey());
+                    String name = ((st.getFirstName() == null ? "" : st.getFirstName()) + " "
+                            + (st.getLastName() == null ? "" : st.getLastName())).trim();
+                    return new TeacherOverviewDTO.AttentionStudent(st.getId(),
+                            name.isEmpty() ? st.getUser().getUsername() : name, st.getLastLoginDate(), e.getValue());
+                })
+                .toList();
+    }
+
+    static List<TeacherOverviewDTO.ScoreBucket> scoreDistribution(List<ActivitySubmission> graded) {
+        long[] counts = new long[4];
+        for (ActivitySubmission s : graded) {
+            double pct = s.getScore() * 100.0 / s.getMaxScore();
+            counts[pct < 50 ? 0 : pct < 70 ? 1 : pct < 90 ? 2 : 3]++;
+        }
+        return List.of(
+                new TeacherOverviewDTO.ScoreBucket("0–49%", counts[0]),
+                new TeacherOverviewDTO.ScoreBucket("50–69%", counts[1]),
+                new TeacherOverviewDTO.ScoreBucket("70–89%", counts[2]),
+                new TeacherOverviewDTO.ScoreBucket("90–100%", counts[3]));
+    }
+
+    static List<TeacherOverviewDTO.CategoryStats> categories(List<ActivitySubmission> submissions) {
+        List<TeacherOverviewDTO.CategoryStats> list = new ArrayList<>();
+        for (ActivityCategory category : ActivityCategory.values()) {
+            List<ActivitySubmission> inCategory = submissions.stream()
+                    .filter(s -> s.getActivity().getTopic().getCategory() == category)
+                    .toList();
+            double avg = inCategory.stream()
+                    .filter(s -> s.getStatus() == SubmissionStatus.GRADED && s.getScore() != null && s.getMaxScore() > 0)
+                    .mapToDouble(s -> s.getScore() * 100.0 / s.getMaxScore())
+                    .average().orElse(0);
+            list.add(new TeacherOverviewDTO.CategoryStats(category.name(), inCategory.size(), round(avg)));
+        }
+        return list;
     }
 
     private static double round(double value) {

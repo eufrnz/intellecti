@@ -52,12 +52,12 @@ const fs = require('fs');
 
   await step('atividades: revisão da semana', async () => {
     await page.goto(`${BASE}/student/activities`);
-    await page.getByText('Quiz semanal: Present Perfect').waitFor({ timeout: 8000 });
+    await page.getByText('Quiz semanal: Present Perfect').first().waitFor({ timeout: 8000 });
     await shot('activities-weekly');
   });
 
   await step('responde quiz semanal', async () => {
-    await page.getByText('Quiz semanal: Present Perfect').click();
+    await page.goto(`${BASE}/student/activities/item/${creds.weeklyQuiz}`);
     await page.getByText('has finished', { exact: true }).click();
     await page.getByRole('button', { name: 'Falso' }).click();
     await page.getByPlaceholder('Sua resposta').fill('eaten');
@@ -69,8 +69,9 @@ const fs = require('fs');
   await step('aba Gramática e pasta', async () => {
     await page.goto(`${BASE}/student/activities`);
     await page.getByRole('tab', { name: 'Gramática' }).click();
-    await page.getByRole('button', { name: /Present Perfect/ }).first().click();
-    await page.getByRole('heading', { name: 'Present Perfect' }).waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: /Present Perfect/ }).first().waitFor();
+    await page.goto(`${BASE}/student/activities/topic/${creds.ppTopic}`);
+    await page.getByRole('heading', { name: 'Present Perfect' }).first().waitFor({ timeout: 8000 });
     await page.waitForLoadState('networkidle');
     await shot('topic');
   });
@@ -120,10 +121,11 @@ const fs = require('fs');
 
   await step('teste de conhecimento (1 tentativa)', async () => {
     await page.getByRole('button').filter({ hasText: 'Teste de conhecimento' }).first().click();
-    page.on('dialog', (d) => d.accept());
     await page.getByText('have', { exact: true }).click();
     await page.getByRole('button', { name: 'Verdadeiro' }).click();
     await page.getByRole('button', { name: /Enviar respostas/ }).click();
+    // Confirmação em modal (antes era window.confirm)
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Enviar teste' }).click();
     await page.getByText('10/10 pts').first().waitFor({ timeout: 8000 });
     if (await page.getByRole('button', { name: /Enviar respostas/ }).count()) throw new Error('permitiu refazer o teste');
     await page.goBack();

@@ -24,8 +24,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.regex.Pattern;
 
+import com.br.intellecti.service.achievements.AchievementService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     /** Mínimo de 8 caracteres e pelo menos um caractere especial (não alfanumérico). */
     static final int PASSWORD_MIN_LENGTH = 8;
@@ -38,11 +44,12 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TeacherRepository teacherRepository;
     private final StudentService studentService;
+    private final AchievementService achievementService;
 
     public AuthService(AuthenticationManager authenticationManager, TokenService tokenService,
                        StudentRepository studentRepository, UserRepository userRepository,
                        PasswordEncoder passwordEncoder, TeacherRepository teacherRepository,
-                       StudentService studentService) {
+                       StudentService studentService, AchievementService achievementService) {
         this.authenticationManager = authenticationManager;
         this.tokenService = tokenService;
         this.studentRepository = studentRepository;
@@ -50,6 +57,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.teacherRepository = teacherRepository;
         this.studentService = studentService;
+        this.achievementService = achievementService;
     }
 
     public LoginResponse login(LoginRequest loginRequest) {
@@ -63,6 +71,12 @@ public class AuthService {
         String token = tokenService.generateToken(user);
         if (user.getRole() == Role.ROLE_STUDENT) {
             studentService.updateStudentStreak(user.getUsername());
+            try {
+                achievementService.sync(user.getUsername());
+            } catch (RuntimeException e) {
+                // Conquistas nunca podem impedir o login; serão recalculadas na próxima consulta.
+                log.warn("Falha ao atualizar conquistas de {}: {}", user.getUsername(), e.getMessage());
+            }
         }
         return new LoginResponse(user.getUsername(), token, user.getRole().name());
     }

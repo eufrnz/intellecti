@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, LogOut, Mail, User } from 'lucide-react';
+import { Award, BookOpen, LogOut, Mail, Settings, User } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { fetchMyAchievements, type AchievementsDTO } from '../../services/achievementService';
+import { AchievementTile } from './achievements/AchievementUi';
 import { toast } from 'sonner';
 import type { NavigationProps } from '../../App';
 import { BRAND_NAME, GRADIENTS, THEME_COLORS } from '../../constants/theme';
 import { SkeletonBlock } from './Skeletons';
-import { errorText } from './activityUi';
+import { errorText } from './activityStyles';
 import {
   fetchStudentMe, fetchTeacherMe, type StudentResponseGetAllDTO, type TeacherResponseGetMeDTO,
 } from '../../services/userService';
 import {
-  fetchTeacherOverview, studentActivities, type PointsDTO, type SubmissionDTO, type TeacherOverviewDTO,
+  fetchTeacherOverview, studentActivities, type PointsDTO, type TeacherOverviewDTO,
 } from '../../services/activityService';
 
 interface ProfileProps extends NavigationProps {
@@ -21,7 +24,8 @@ export function Profile({ role, navigate }: ProfileProps) {
   const [student, setStudent] = useState<StudentResponseGetAllDTO | null>(null);
   const [teacher, setTeacher] = useState<TeacherResponseGetMeDTO | null>(null);
   const [points, setPoints] = useState<PointsDTO | null>(null);
-  const [history, setHistory] = useState<SubmissionDTO[]>([]);
+  const [achievements, setAchievements] = useState<AchievementsDTO | null>(null);
+  const go = useNavigate();
   const [overview, setOverview] = useState<TeacherOverviewDTO | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -31,14 +35,16 @@ export function Profile({ role, navigate }: ProfileProps) {
       : Promise.all([
           fetchStudentMe().then(setStudent),
           studentActivities.points().then(setPoints),
-          studentActivities.history().then(setHistory),
+          fetchMyAchievements().then(setAchievements),
         ]);
     load.catch((e) => toast.error(errorText(e, 'Erro ao carregar o perfil.'))).finally(() => setLoading(false));
   }, [role]);
 
   const username = (role === 'teacher' ? teacher?.username : student?.username) ?? '';
   const email = (role === 'teacher' ? teacher?.email : student?.email) ?? '';
-  const fullName = role === 'student' ? [student?.firstName, student?.lastName].filter(Boolean).join(' ') : '';
+  const fullName = role === 'student'
+    ? [student?.firstName, student?.lastName].filter(Boolean).join(' ')
+    : [teacher?.firstName, teacher?.lastName].filter(Boolean).join(' ');
   const initials = useMemo(() => (fullName || username || 'U').split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase(), [fullName, username]);
   const color = role === 'teacher' ? THEME_COLORS.blue : THEME_COLORS.blueDark;
 
@@ -54,16 +60,6 @@ export function Profile({ role, navigate }: ProfileProps) {
         { label: 'Pontos', value: points?.totalPoints ?? 0 },
       ];
 
-  const streak = student?.streak ?? 0;
-  const perfect = history.some((s) => s.status === 'GRADED' && s.maxScore > 0 && s.score === s.maxScore);
-  const achievements = [
-    { label: 'Primeira atividade', icon: '📚', earned: (points?.gradedActivities ?? 0) >= 1 },
-    { label: '7 dias seguidos', icon: '🔥', earned: streak >= 7 },
-    { label: 'Nota máxima', icon: '⭐', earned: perfect },
-    { label: 'Revisão semanal', icon: '🗓️', earned: (points?.weeklyReviewPoints ?? 0) > 0 },
-    { label: '100 pontos', icon: '🏆', earned: (points?.totalPoints ?? 0) >= 100 },
-    { label: '14 dias seguidos', icon: '⚡', earned: streak >= 14 },
-  ];
 
   if (loading) {
     return <div className="p-4 lg:p-6 max-w-3xl mx-auto space-y-4"><SkeletonBlock className="h-48" /><SkeletonBlock className="h-32" /><SkeletonBlock className="h-32" /></div>;
@@ -116,28 +112,32 @@ export function Profile({ role, navigate }: ProfileProps) {
         </div>
       </div>
 
-      {role === 'student' && (
+      {role === 'student' && achievements && (
         <div className="bg-white rounded-2xl p-5 shadow-[0_2px_16px_rgba(0,0,0,0.06)] border border-gray-50">
           <div className="flex items-center gap-2 mb-4">
-            <Award className="w-5 h-5 text-[#FFC107]" />
+            <Award className="w-5 h-5 text-[#A16207]" aria-hidden="true" />
             <h2 className="text-base font-semibold text-[#111827]">Conquistas</h2>
-            <span className="text-xs px-2 py-0.5 rounded-lg bg-[#FFFBEB] text-[#F59E0B] font-semibold">
-              {achievements.filter((a) => a.earned).length}/{achievements.length}
-            </span>
+            <span className="text-xs px-2 py-0.5 rounded-lg bg-[#FFFBEB] text-[#A16207] font-semibold">{achievements.totalLevels} níveis</span>
+            <button onClick={() => go('/student/achievements')} className="ml-auto text-sm text-[#1E88E5] font-semibold">Ver todas</button>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {achievements.map((a) => (
-              <div key={a.label} className="flex flex-col items-center gap-1.5 p-2 rounded-xl text-center" style={{ opacity: a.earned ? 1 : 0.35 }}>
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl" style={{ background: a.earned ? '#FFFBEB' : '#F3F4F6' }}>{a.icon}</div>
-                <span className="text-[10px] leading-tight" style={{ fontWeight: a.earned ? 600 : 400, color: a.earned ? '#111827' : '#9CA3AF' }}>{a.label}</span>
-              </div>
+          <ul className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+            {achievements.families.map((f) => (
+              <li key={f.code}><AchievementTile family={f} /></li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
 
       <button
-        onClick={() => navigate('login')}
+        type="button"
+        onClick={() => go(role === 'teacher' ? '/teacher/account' : '/student/account')}
+        className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-gray-200 text-sm text-[#374151] hover:bg-white hover:border-[#081774] hover:text-[#081774]"
+      >
+        <Settings className="w-4 h-4" aria-hidden="true" /> Editar dados e senha
+      </button>
+
+      <button
+        onClick={() => { toast.success('Você saiu da sua conta.', { id: 'logout' }); navigate('login'); }}
         className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl border border-gray-200 text-sm text-[#6B7280] hover:bg-[#FEF2F2] hover:border-[#EF4444] hover:text-[#EF4444] transition-all"
       >
         <LogOut className="w-4 h-4" /> Sair

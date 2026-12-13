@@ -5,6 +5,7 @@ import { StudentLayout } from './components/student/StudentLayout';
 import { TeacherLayout } from './components/teacher/TeacherLayout';
 import { AUTH_ROLES, LOCAL_STORAGE_KEYS } from './constants/auth';
 import { DetailSkeleton } from './components/shared/Skeletons';
+import { clearSession } from './components/shared/session';
 
 const StudentDashboard = lazy(() => import('./components/student/StudentDashboard').then((m) => ({ default: m.StudentDashboard })));
 const AssignmentScreen = lazy(() => import('./components/student/AssignmentScreen').then((m) => ({ default: m.AssignmentScreen })));
@@ -14,6 +15,8 @@ const StudentActivitiesPage = lazy(() => import('./components/student/activities
 const StudentTopicView = lazy(() => import('./components/student/activities/StudentTopicView').then((m) => ({ default: m.StudentTopicView })));
 const StudentActivityView = lazy(() => import('./components/student/activities/StudentActivityView').then((m) => ({ default: m.StudentActivityView })));
 const Profile = lazy(() => import('./components/shared/Profile').then((m) => ({ default: m.Profile })));
+const AchievementsPage = lazy(() => import('./components/student/AchievementsPage').then((m) => ({ default: m.AchievementsPage })));
+const AccountPage = lazy(() => import('./components/shared/AccountPage').then((m) => ({ default: m.AccountPage })));
 const TeacherDashboard = lazy(() => import('./components/teacher/TeacherDashboard').then((m) => ({ default: m.TeacherDashboard })));
 const StudyPlans = lazy(() => import('./components/teacher/StudyPlans').then((m) => ({ default: m.StudyPlans })));
 const Assignments = lazy(() => import('./components/teacher/Assignments').then((m) => ({ default: m.Assignments })));
@@ -113,10 +116,7 @@ export default function App() {
 
   const routerNavigate: NavigationProps['navigate'] = (view, params) => {
     if (view === 'login') {
-      localStorage.removeItem(LOCAL_STORAGE_KEYS.TOKEN);
-      localStorage.removeItem(LOCAL_STORAGE_KEYS.USERNAME);
-      localStorage.removeItem(LOCAL_STORAGE_KEYS.ROLE);
-      localStorage.removeItem(LOCAL_STORAGE_KEYS.CURRENT_VIEW);
+      clearSession();
       navigate('/login');
       return;
     }
@@ -153,6 +153,8 @@ export default function App() {
         <Route path="progress" element={<ProgressScreen navigate={routerNavigate} currentView="student/progress" />} />
         <Route path="grades" element={<ProgressScreen navigate={routerNavigate} currentView="student/grades" />} />
         <Route path="profile" element={<Profile role="student" navigate={routerNavigate} currentView="student/profile" />} />
+        <Route path="achievements" element={<AchievementsPage />} />
+        <Route path="account" element={<AccountPage role="student" />} />
       </Route>
 
       <Route
@@ -174,6 +176,7 @@ export default function App() {
         <Route path="activities/:topicId" element={<TopicView />} />
         <Route path="analytics" element={<Analytics navigate={routerNavigate} currentView="teacher/analytics" />} />
         <Route path="profile" element={<Profile role="teacher" navigate={routerNavigate} currentView="teacher/profile" />} />
+        <Route path="account" element={<AccountPage role="teacher" />} />
       </Route>
 
       <Route path="/student/home" element={<Navigate to="/student/dashboard" replace />} />

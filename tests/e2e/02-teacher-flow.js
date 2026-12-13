@@ -12,26 +12,27 @@ const fs = require('fs');
 
   await step('cria plano pelo assistente', async () => {
     await page.goto(`${BASE}/teacher/create-plan`);
-    await page.fill('input[placeholder^="e.g., Business English"]', 'Present Perfect - Semana 1');
-    await page.fill('textarea[placeholder^="Describe what students"]', 'Plano introdutório');
-    await page.getByRole('button', { name: /Next: Add Days/ }).click();
-    await page.fill('input[placeholder="Day title"]', 'Dia 1 - Estrutura');
-    await page.getByRole('button', { name: /Next: Add Content/ }).click();
-    await page.getByRole('button', { name: /^Lesson$/ }).first().click();
+    await page.fill('#plan-title', 'Present Perfect - Semana 1');
+    await page.fill('#plan-desc', 'Plano introdutório');
+    await page.getByRole('button', { name: /Próximo: dias/ }).click();
+    await page.fill('input[placeholder="Título do dia"]', 'Dia 1 - Estrutura');
+    await page.getByRole('button', { name: /Próximo: conteúdo/ }).click();
+    await page.getByRole('button', { name: /^Aula$/ }).first().click();
     await shot('wizard-step3');
-    await page.getByRole('button', { name: /Publish Plan/ }).click();
+    await page.getByRole('button', { name: /Salvar rascunho/ }).click();
     await page.getByText('Present Perfect - Semana 1').first().waitFor({ timeout: 10000 });
     await shot('plans-after-create');
   });
 
   await step('abre editor e publica plano', async () => {
-    await page.getByRole('button', { name: /Edit/ }).first().click();
+    await page.getByRole('button', { name: /^Editar$/ }).first().click();
     await page.getByText('Editar plano').waitFor();
     await page.getByRole('button', { name: /^Publicar$/ }).click();
     await page.getByText('Plano publicado!').waitFor({ timeout: 8000 });
   });
 
   await step('adiciona questão de fixação ao conteúdo', async () => {
+    await page.getByRole('button', { name: /1\. Nova aula/ }).click();
     await page.getByRole('button', { name: /Adicionar questão/ }).first().click();
     await page.fill('input[placeholder="Pergunta"]', 'Particípio de go?');
     await page.fill('input[placeholder="Resposta correta"]', 'gone');
@@ -48,14 +49,14 @@ const fs = require('fs');
 
   await step('cria atribuição para os alunos', async () => {
     await page.goto(`${BASE}/teacher/assignments`);
-    await page.getByRole('button', { name: /New Assignment/ }).click();
+    await page.getByRole('button', { name: /Nova atribuição/ }).first().click();
     await page.locator('select').first().selectOption({ label: 'Present Perfect - Semana 1' });
     await page.getByRole('button', { name: /Ana Souza/ }).first().click();
     await page.getByRole('button', { name: /Bia Lima/ }).first().click();
     const due = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
     await page.locator('input[type="date"]').nth(1).fill(due);
-    await page.getByRole('button', { name: /Publish Assignment/ }).click();
-    await page.getByText(/publicado com sucesso/).waitFor({ timeout: 8000 });
+    await page.getByRole('button', { name: /Publicar atribuição/ }).click();
+    await page.getByText(/publicada com sucesso/).waitFor({ timeout: 8000 });
     await page.waitForTimeout(800);
     await shot('assignments');
   });

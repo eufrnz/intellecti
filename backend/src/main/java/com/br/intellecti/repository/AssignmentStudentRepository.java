@@ -16,4 +16,7 @@ public interface AssignmentStudentRepository extends JpaRepository<AssignmentStu
             select a.student.id, coalesce(sum(a.grade), 0) from AssignmentStudent a group by a.student.id
             """)
     List<Object[]> sumGradesByStudent();
+
+    long countByStudentIdAndCompletedTrue(UUID studentId);
+
 }

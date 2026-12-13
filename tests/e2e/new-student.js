@@ -28,6 +28,12 @@ async function call(method, path, body, token) {
     studyPlanId: plan.id, availableAt: fmt(new Date()), dueDate: fmt(new Date(Date.now() + 5 * 86400000)), students: [student.id],
   }, token);
   creds.student3 = username;
+  // Pastas do professor desta execução: o banco pode ter cópias antigas dos exemplos (outros professores).
+  const topics = await call('GET', '/teacher/activities/topics', null, token);
+  const pp = topics.find((t) => t.title === 'Present Perfect');
+  const ppFull = await call('GET', `/teacher/activities/topics/${pp.id}`, null, token);
+  creds.ppTopic = pp.id;
+  creds.weeklyQuiz = ppFull.activities.find((a) => a.title === 'Quiz semanal: Present Perfect').id;
   fs.writeFileSync(__dirname + '/creds.json', JSON.stringify(creds));
   console.log('novo aluno', username);
 })();

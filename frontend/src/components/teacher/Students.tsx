@@ -9,7 +9,8 @@ import {
 } from '../../services/activityService';
 import { AttachmentList } from '../shared/Attachments';
 import { DetailSkeleton, ListSkeleton, SkeletonBlock } from '../shared/Skeletons';
-import { errorText } from '../shared/activityUi';
+import { errorText, notifyLoadError } from '../shared/activityStyles';
+import { AchievementTile, UnlockedList } from '../shared/achievements/AchievementUi';
 
 const avatarColors = ['#1E88E5', '#22C55E', '#8B5CF6', '#F59E0B', '#EF4444', '#F97316', '#14B8A6', '#EC4899'];
 
@@ -32,7 +33,7 @@ function StudentList() {
     getAllStudent().then(setStudents).catch((e) => { toast.error(errorText(e)); setStudents([]); });
     teacherActivities.ranking()
       .then((r) => setPoints(Object.fromEntries(r.map((p) => [p.studentId, p]))))
-      .catch(() => undefined);
+      .catch((e) => notifyLoadError(e));
   }, []);
 
   const filtered = useMemo(() => (students ?? []).filter((s) =>
@@ -94,7 +95,7 @@ function StudentDetail({ studentId }: { studentId: string }) {
   }, [studentId, navigate]);
 
   if (!detail) return <div className="p-4 lg:p-6 max-w-5xl mx-auto"><DetailSkeleton /></div>;
-  const { student, points, assignments, submissions } = detail;
+  const { student, points, assignments, submissions, achievements } = detail;
 
   return (
     <div className="p-4 lg:p-6 max-w-5xl mx-auto space-y-5">
@@ -119,6 +120,21 @@ function StudentDetail({ studentId }: { studentId: string }) {
           ))}
         </div>
       </header>
+
+      <section className="bg-white rounded-2xl p-5 border border-gray-100">
+        <div className="flex items-baseline justify-between gap-2 mb-3">
+          <h2 className="text-base font-semibold text-[#111827]">Conquistas</h2>
+          <span className="text-xs text-[#6B7280]">
+            {achievements.totalLevels} níveis · meta da semana {achievements.weeklyGoal.done}/{achievements.weeklyGoal.goal} dias
+          </span>
+        </div>
+        <ul className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-3 mb-4">
+          {achievements.families.map((f) => (
+            <li key={f.code}><AchievementTile family={f} /></li>
+          ))}
+        </ul>
+        <UnlockedList items={achievements.unlocked} limit={5} />
+      </section>
 
       <section className="bg-white rounded-2xl p-5 border border-gray-100">
         <h2 className="text-base font-semibold text-[#111827] mb-3">Atribuições</h2>

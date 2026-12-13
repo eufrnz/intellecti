@@ -1,3 +1,4 @@
+import type { AchievementsDTO, RecentAchievementDTO } from './achievementService';
 import { apiRequest } from './http';
 import type { AttachmentDTO } from './fileService';
 
@@ -266,7 +267,7 @@ export interface TeacherOverviewDTO {
   avgAssignmentCompletion: number;
   avgActivityScore: number;
   studentsActiveThisWeek: number;
-  weeklySubmissions: { weekStart: string; submissions: number; graded: number }[];
+  weeklySubmissions: { weekStart: string; submissions: number; graded: number; activeStudents: number }[];
   assignmentProgress: { id: string; title: string; dueDate: string; students: number; avgPercentage: number; completed: number }[];
   hardestActivities: { id: string; title: string; topic: string; avgPercentage: number; attempts: number }[];
   recentSubmissions: {
@@ -274,6 +275,10 @@ export interface TeacherOverviewDTO {
     status: SubmissionStatus; score: number | null; maxScore: number; submittedAt: string;
   }[];
   topStudents: PointsDTO[];
+  attentionStudents: { studentId: string; studentName: string; lastLoginDate: string | null; reasons: string[] }[];
+  recentAchievements: RecentAchievementDTO[];
+  scoreDistribution: { label: string; count: number }[];
+  categories: { category: ActivityCategory; submissions: number; avgPercentage: number }[];
 }
 
 export function fetchTeacherOverview(): Promise<TeacherOverviewDTO> {
@@ -288,6 +293,7 @@ export interface StudentDetailDTO {
   points: PointsDTO | null;
   assignments: { assignmentStudentId: string; studyPlanTitle: string; dueDate: string; percentage: number; completed: boolean; grade: number | null }[];
   submissions: SubmissionDTO[];
+  achievements: AchievementsDTO;
 }
 
 export function fetchStudentDetail(studentId: string): Promise<StudentDetailDTO> {

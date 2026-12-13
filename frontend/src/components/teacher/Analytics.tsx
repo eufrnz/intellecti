@@ -1,20 +1,26 @@
 import { AlertTriangle, Award, ClipboardCheck, TrendingUp, Users } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CATEGORY_LABELS } from '../../services/activityService';
+import { CATEGORY_STYLE } from '../shared/activityStyles';
 import type { NavigationProps } from '../../App';
 import { formatDate } from '../../services/activityService';
 import { SkeletonBlock, StatsSkeleton } from '../shared/Skeletons';
-import { StatCard, useTeacherOverview } from './TeacherDashboard';
+import { StatCard } from './TeacherDashboard';
+import { useTeacherOverview } from '../../hooks/useTeacherOverview';
 
 export function Analytics(_props: NavigationProps) {
   const data = useTeacherOverview();
   const chart = data?.weeklySubmissions.map((w) => ({ week: formatDate(w.weekStart), Entregas: w.submissions })) ?? [];
+  const activeChart = data?.weeklySubmissions.map((w) => ({ week: formatDate(w.weekStart), Alunos: w.activeStudents })) ?? [];
+  const scores = data?.scoreDistribution.map((b) => ({ faixa: b.label, Entregas: b.count })) ?? [];
+  const gradedTotal = scores.reduce((sum, b) => sum + b.Entregas, 0);
   const engagement = data && data.totalStudents > 0 ? Math.round((data.studentsActiveThisWeek / data.totalStudents) * 100) : 0;
 
   return (
     <div className="p-4 lg:p-6 max-w-7xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl" style={{ fontWeight: 700, color: '#111827' }}>Analytics</h1>
-        <p className="text-sm text-[#6B7280]">Desempenho e engajamento dos alunos (dados reais da plataforma).</p>
+        <h1 className="text-2xl" style={{ fontWeight: 700, color: '#111827' }}>Análises</h1>
+        <p className="text-sm text-[#6B7280]">Desempenho e engajamento dos seus alunos.</p>
       </div>
 
       {!data ? <StatsSkeleton /> : (
@@ -94,6 +100,71 @@ export function Analytics(_props: NavigationProps) {
             )}
         </section>
       </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]">
+          <h2 className="text-base font-semibold text-[#111827]">Alunos ativos por semana</h2>
+          <p className="text-xs text-[#6B7280] mb-3">Alunos que acessaram a plataforma em cada semana</p>
+          {!data ? <SkeletonBlock className="h-48" /> : (
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={activeChart} barCategoryGap="30%">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
+                  <XAxis dataKey="week" tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} width={28} />
+                  <Tooltip cursor={{ fill: '#F3F4F6' }} />
+                  <Bar dataKey="Alunos" fill="#081774" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]">
+          <h2 className="text-base font-semibold text-[#111827]">Distribuição das notas</h2>
+          <p className="text-xs text-[#6B7280] mb-3">{gradedTotal} entregas corrigidas, por faixa de nota</p>
+          {!data ? <SkeletonBlock className="h-48" /> : gradedTotal === 0 ? <p className="text-sm text-[#9CA3AF]">Ainda não há atividades corrigidas.</p> : (
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={scores} barCategoryGap="30%">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
+                  <XAxis dataKey="faixa" tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} width={28} />
+                  <Tooltip cursor={{ fill: '#F3F4F6' }} />
+                  <Bar dataKey="Entregas" fill="#1E88E5" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]">
+        <h2 className="text-base font-semibold text-[#111827]">Desempenho por aba</h2>
+        <p className="text-xs text-[#6B7280] mb-3">Entregas e nota média em Gramática, Vocabulário e Skills</p>
+        {!data ? <SkeletonBlock className="h-24" /> : (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {data.categories.map((c) => {
+              const style = CATEGORY_STYLE[c.category];
+              const Icon = style.icon;
+              return (
+                <div key={c.category} className="rounded-xl p-4 border border-gray-100">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
+                    <span className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: style.bg }}><Icon className="w-4 h-4" style={{ color: style.color }} aria-hidden="true" /></span>
+                    {CATEGORY_LABELS[c.category]}
+                  </div>
+                  <div className="mt-3 flex items-baseline justify-between text-sm">
+                    <span className="text-[#6B7280]">{c.submissions} {c.submissions === 1 ? 'entrega' : 'entregas'}</span>
+                    <span className="font-bold text-[#111827] tabular-nums">{c.submissions > 0 ? `${c.avgPercentage}%` : '–'}</span>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-2 mt-2">
+                    <div className="h-2 rounded-full" style={{ width: `${c.avgPercentage}%`, background: style.color }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

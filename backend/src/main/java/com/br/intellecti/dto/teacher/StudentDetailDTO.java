@@ -1,5 +1,6 @@
 package com.br.intellecti.dto.teacher;
 
+import com.br.intellecti.dto.achievements.AchievementsDTO;
 import com.br.intellecti.dto.activities.PointsDTO;
 import com.br.intellecti.dto.activities.SubmissionDTO;
 import com.br.intellecti.dto.student.StudentResponseGetAllDTO;
@@ -13,7 +14,8 @@ public record StudentDetailDTO(
         StudentResponseGetAllDTO student,
         PointsDTO points,
         List<AssignmentRow> assignments,
-        List<SubmissionDTO> submissions
+        List<SubmissionDTO> submissions,
+        AchievementsDTO achievements
 ) {
     public record AssignmentRow(UUID assignmentStudentId, String studyPlanTitle, LocalDate dueDate,
                                 double percentage, boolean completed, Double grade) {

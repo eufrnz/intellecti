@@ -59,6 +59,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/student-assignment/**").hasRole(STUDENT)
                         .requestMatchers("/api/me/student").hasRole(STUDENT)
                         .requestMatchers("/api/student/activities/**").hasRole(STUDENT)
+                        .requestMatchers("/api/student/achievements", "/api/student/achievements/**").hasRole(STUDENT)
+                        // Qualquer usuário logado: a própria conta
+                        .requestMatchers("/api/account", "/api/account/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling

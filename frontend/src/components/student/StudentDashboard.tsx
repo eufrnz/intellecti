@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Flame, Medal, Star } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock, Flame, Medal, Star, Trophy } from 'lucide-react';
 import type { NavigationProps } from '../../App';
 import { fetchStudentMe, type StudentResponseGetAllDTO } from '../../services/userService';
 import { fetchStudentAssignments, type AssignmentStudentResponseDTO } from '../../services/StudentAssignmentService';
 import { formatDate, studentActivities, type PointsDTO, type WeeklyReviewDTO } from '../../services/activityService';
 import { SkeletonBlock, StatsSkeleton } from '../shared/Skeletons';
+import { notifyLoadError } from '../shared/activityStyles';
+import { fetchMyAchievements, familyProgress, type AchievementsDTO } from '../../services/achievementService';
+import { AchievementMedal, WeeklyGoalCard } from '../shared/achievements/AchievementUi';
+import { HoverCard } from '../shared/HoverCard';
+import { unitLabel } from '../shared/achievements/achievementStyle';
+import { ACHIEVEMENTS_CHANGED_EVENT } from '../../hooks/useAchievementNotifier';
 
 function toIso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -34,13 +40,26 @@ export function StudentDashboard(_props: NavigationProps) {
   const [points, setPoints] = useState<PointsDTO | null>(null);
   const [week, setWeek] = useState<WeeklyReviewDTO | null>(null);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+  const [achievements, setAchievements] = useState<AchievementsDTO | null>(null);
+  const [ranking, setRanking] = useState<PointsDTO[] | null>(null);
 
   useEffect(() => {
-    fetchStudentMe().then(setMe).catch(() => undefined);
-    fetchStudentAssignments().then(setAssignments).catch(() => setAssignments([]));
-    studentActivities.points().then(setPoints).catch(() => undefined);
-    studentActivities.weekly().then(setWeek).catch(() => undefined);
+    fetchStudentMe().then(setMe).catch((e) => notifyLoadError(e));
+    fetchStudentAssignments().then(setAssignments).catch((e) => { notifyLoadError(e); setAssignments([]); });
+    studentActivities.points().then(setPoints).catch((e) => notifyLoadError(e));
+    studentActivities.weekly().then(setWeek).catch((e) => notifyLoadError(e));
+    studentActivities.ranking().then(setRanking).catch(() => setRanking([]));
+    const loadAchievements = () => fetchMyAchievements().then(setAchievements).catch(() => undefined);
+    loadAchievements();
+    // O aviso de conquista nova (no layout) pode chegar depois: recarrega para mostrar o nível novo.
+    window.addEventListener(ACHIEVEMENTS_CHANGED_EVENT, loadAchievements);
+    return () => window.removeEventListener(ACHIEVEMENTS_CHANGED_EVENT, loadAchievements);
   }, []);
+
+  // As 3 famílias mais perto do próximo nível.
+  const nextUp = useMemo(() => [...(achievements?.families ?? [])]
+    .sort((a, b) => familyProgress(b) - familyProgress(a))
+    .slice(0, 3), [achievements]);
 
   const loggedDays = useMemo(() => new Set(me?.loggedDays ?? []), [me]);
   const overall = assignments && assignments.length > 0
@@ -153,8 +172,45 @@ export function StudentDashboard(_props: NavigationProps) {
               </div>
             </button>
           )}
+
+          <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]" aria-labelledby="next-achievements">
+            <div className="flex items-center justify-between mb-3">
+              <h2 id="next-achievements" className="text-base font-semibold text-[#111827] flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-[#A16207]" aria-hidden="true" /> Próximas conquistas
+              </h2>
+              <button onClick={() => navigate('/student/achievements')} className="text-sm text-[#1E88E5] font-semibold">
+                Ver todas{achievements ? ` (${achievements.totalLevels} níveis)` : ''}
+              </button>
+            </div>
+            {!achievements ? (
+              <div className="space-y-2">{[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-12" />)}</div>
+            ) : (
+              <ul className="space-y-3">
+                {nextUp.map((f) => {
+                  const pct = familyProgress(f);
+                  return (
+                    <li key={f.code} className="flex items-center gap-3">
+                      <AchievementMedal icon={f.icon} level={f.level} size="sm" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex justify-between gap-2 text-sm">
+                          <span className="font-medium text-[#111827] truncate">{f.title} · {f.nextTier}</span>
+                          <span className="text-xs text-[#6B7280] whitespace-nowrap tabular-nums">{f.value}/{f.nextTarget}</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded-full h-1.5 mt-1.5">
+                          <div className="h-1.5 rounded-full bg-[#A16207]" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="text-[11px] text-[#6B7280] mt-1">Falta {unitLabel(Math.max(0, f.nextTarget - f.value), f.unit)}</div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </section>
 
+        <div className="space-y-4">
+        {achievements ? <WeeklyGoalCard goal={achievements.weeklyGoal} loggedDays={me?.loggedDays ?? []} compact /> : <SkeletonBlock className="h-40" />}
         <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)] space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-[#111827] flex items-center gap-2"><Flame className="w-4 h-4 text-[#EF4444]" /> Sequência</h2>
@@ -173,10 +229,16 @@ export function StudentDashboard(_props: NavigationProps) {
               const active = loggedDays.has(iso);
               const isToday = iso === todayIso;
               return (
-                <div key={iso} title={active ? 'Você estudou neste dia' : undefined}
-                     className={`aspect-square rounded-lg flex items-center justify-center ${active ? 'bg-[#EF4444] text-white font-bold' : 'text-[#374151]'} ${isToday ? 'ring-2 ring-[#1E88E5]' : ''}`}>
-                  {i + 1}
-                </div>
+                active ? (
+                  <HoverCard key={iso} width={180} label={`Dia ${i + 1}: você estudou`} className="aspect-square w-full"
+                             content={<div className="text-xs"><div className="font-semibold text-[#111827]">{formatDate(iso)}</div><div className="mt-1 text-[#15803D]">Você estudou neste dia.</div></div>}>
+                    <span className={`w-full h-full rounded-lg flex items-center justify-center bg-[#EF4444] text-white font-bold ${isToday ? 'ring-2 ring-[#1E88E5]' : ''}`}>{i + 1}</span>
+                  </HoverCard>
+                ) : (
+                  <div key={iso} className={`aspect-square rounded-lg flex items-center justify-center text-[#374151] ${isToday ? 'ring-2 ring-[#1E88E5]' : ''}`}>
+                    {i + 1}
+                  </div>
+                )
               );
             })}
           </div>
@@ -185,6 +247,35 @@ export function StudentDashboard(_props: NavigationProps) {
             <div className="text-xs text-[#6B7280]">Progresso médio nos planos de estudo</div>
           </div>
         </section>
+
+        <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]" aria-labelledby="ranking-title">
+          <h2 id="ranking-title" className="text-base font-semibold text-[#111827] flex items-center gap-2 mb-3">
+            <Medal className="w-4 h-4 text-[#1E88E5]" aria-hidden="true" /> Ranking
+          </h2>
+          {ranking === null ? <div className="space-y-2">{[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-8" />)}</div>
+            : ranking.length === 0 ? <p className="text-sm text-[#9CA3AF]">Ainda sem pontuação.</p> : (
+              <ol className="space-y-1.5">
+                {ranking.slice(0, 5).map((r) => {
+                  const mine = !!me && r.studentId === me.id;
+                  return (
+                    <li key={r.studentId} className={`flex items-center gap-3 text-sm rounded-lg px-2 py-1.5 ${mine ? 'bg-[#EEF0FB]' : ''}`}>
+                      <span className="w-6 text-[#6B7280] font-bold tabular-nums">{r.rank}º</span>
+                      <span className={`flex-1 truncate ${mine ? 'font-semibold text-[#081774]' : 'text-[#111827]'}`}>{mine ? 'Você' : r.firstName || r.username}</span>
+                      <span className="font-bold text-[#B45309] tabular-nums">{r.totalPoints}</span>
+                    </li>
+                  );
+                })}
+                {points && me && !ranking.slice(0, 5).some((r) => r.studentId === me.id) && (
+                  <li className="flex items-center gap-3 text-sm rounded-lg px-2 py-1.5 bg-[#EEF0FB] mt-2">
+                    <span className="w-6 text-[#6B7280] font-bold tabular-nums">{points.rank}º</span>
+                    <span className="flex-1 font-semibold text-[#081774]">Você</span>
+                    <span className="font-bold text-[#B45309] tabular-nums">{points.totalPoints}</span>
+                  </li>
+                )}
+              </ol>
+            )}
+        </section>
+        </div>
       </div>
     </div>
   );

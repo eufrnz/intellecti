@@ -34,4 +34,7 @@ public interface ActivitySubmissionRepository extends JpaRepository<ActivitySubm
             group by s.student.id
             """)
     List<Object[]> sumPointsByStudent();
+
+    List<ActivitySubmission> findByStudentIdOrderBySubmittedAtDesc(UUID studentId);
+
 }

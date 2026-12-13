@@ -12,4 +12,7 @@ public interface StudentProgressRepository extends JpaRepository<StudentProgress
     List<StudentProgress> findByStudentIdAndAssignmentId(UUID studentId, UUID assignmentId);
 
     Optional<StudentProgress> findByStudentIdAndAssignmentIdAndContentId(UUID studentId, UUID assignmentId, UUID contentId);
+
+    long countByStudentIdAndCompletedTrue(UUID studentId);
+
 }

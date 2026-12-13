@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BookOpen, CheckCircle2, ClipboardList, Clock, FolderOpen, Star, TrendingUp, Users,
+  AlertTriangle, BookOpen, CheckCircle2, ClipboardList, Clock, FolderOpen, Star, Trophy, TrendingUp, Users,
   type LucideIcon,
 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { toast } from 'sonner';
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NavigationProps } from '../../App';
-import { THEME_COLORS } from '../../constants/theme';
-import { fetchTeacherOverview, formatDate, type TeacherOverviewDTO } from '../../services/activityService';
+import { formatDate } from '../../services/activityService';
 import { SkeletonBlock, StatsSkeleton } from '../shared/Skeletons';
-import { errorText } from '../shared/activityUi';
+import { primaryButtonClass } from '../shared/activityStyles';
+import { useTeacherOverview } from '../../hooks/useTeacherOverview';
+import { useUserIdentity } from '../shared/session';
+import { AchievementMedal } from '../shared/achievements/AchievementUi';
+import { unitLabel } from '../shared/achievements/achievementStyle';
 
 export function StatCard({ icon: Icon, label, value, hint, color, bg }: {
   icon: LucideIcon; label: string; value: string | number; hint?: string; color: string; bg: string;
@@ -27,40 +28,35 @@ export function StatCard({ icon: Icon, label, value, hint, color, bg }: {
   );
 }
 
-export function useTeacherOverview() {
-  const [data, setData] = useState<TeacherOverviewDTO | null>(null);
-  useEffect(() => {
-    fetchTeacherOverview().then(setData).catch((e) => toast.error(errorText(e)));
-  }, []);
-  return data;
-}
-
 export function TeacherDashboard({ navigate }: NavigationProps) {
   const go = useNavigate();
   const data = useTeacherOverview();
-  const username = useMemo(() => localStorage.getItem('username') || 'Professor', []);
+  const { displayName } = useUserIdentity();
+  const firstName = displayName.split(' ')[0];
   const chart = data?.weeklySubmissions.map((w) => ({ week: formatDate(w.weekStart), Entregas: w.submissions, Corrigidas: w.graded })) ?? [];
 
   return (
     <div className="p-4 lg:p-6 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl lg:text-2xl" style={{ fontWeight: 700, color: '#111827' }}>Olá, {username} 👋</h1>
+          <h1 className="text-xl lg:text-2xl" style={{ fontWeight: 700, color: '#111827' }}>Olá, {firstName} 👋</h1>
           <p className="text-[#6B7280] text-sm mt-0.5">Aqui está o que está acontecendo com seus alunos.</p>
         </div>
-        <button onClick={() => navigate('teacher/create-plan')}
-                className="hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm hover:opacity-90"
-                style={{ background: THEME_COLORS.primaryLight, fontWeight: 600 }}>
-          <BookOpen className="w-4 h-4" /> Novo plano de estudo
+        <button type="button" onClick={() => navigate('teacher/create-plan')} className={`${primaryButtonClass} self-start`}>
+          <BookOpen className="w-4 h-4" aria-hidden="true" /> Novo plano de estudo
         </button>
       </div>
 
-      {!data ? <StatsSkeleton /> : (
+      {!data ? <StatsSkeleton count={8} /> : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
           <StatCard icon={Users} label="Alunos" value={data.totalStudents} hint={`${data.studentsActiveThisWeek} acessaram esta semana`} color="#1E88E5" bg="#EFF6FF" />
           <StatCard icon={BookOpen} label="Planos de estudo" value={data.studyPlans} hint={`${data.publishedStudyPlans} publicados`} color="#42A5F5" bg="#F0F9FF" />
           <StatCard icon={ClipboardList} label="Atribuições" value={data.assignments} hint={`${data.activeAssignments} em andamento`} color="#F59E0B" bg="#FFFBEB" />
           <StatCard icon={Clock} label="Aguardando correção" value={data.pendingGrading} hint={`${data.submissions} entregas no total`} color="#EF4444" bg="#FEF2F2" />
+          <StatCard icon={AlertTriangle} label="Precisam de atenção" value={data.attentionStudents.length} hint="sem acesso ou atrasados" color="#B45309" bg="#FFFBEB" />
+          <StatCard icon={TrendingUp} label="Conclusão média" value={`${data.avgAssignmentCompletion}%`} hint="das atribuições" color="#22C55E" bg="#F0FDF4" />
+          <StatCard icon={CheckCircle2} label="Nota média" value={`${data.avgActivityScore}%`} hint="nas atividades corrigidas" color="#1E88E5" bg="#EFF6FF" />
+          <StatCard icon={FolderOpen} label="Atividades" value={data.activities} hint={`${data.publishedActivities} publicadas`} color="#8B5CF6" bg="#F5F3FF" />
         </div>
       )}
 
@@ -75,9 +71,10 @@ export function TeacherDashboard({ navigate }: NavigationProps) {
                   <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
                   <XAxis dataKey="week" tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#9CA3AF' }} axisLine={false} tickLine={false} width={28} />
-                  <Tooltip />
-                  <Bar dataKey="Entregas" fill="#DBEAFE" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="Corrigidas" fill="#1E88E5" radius={[6, 6, 0, 0]} />
+                  <Tooltip cursor={{ fill: '#F3F4F6' }} />
+                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12, color: '#6B7280' }} />
+                  <Bar dataKey="Entregas" fill="#90B4E8" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Corrigidas" fill="#081774" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -154,6 +151,61 @@ export function TeacherDashboard({ navigate }: NavigationProps) {
                     <div className="w-full bg-gray-100 rounded-full h-2">
                       <div className="h-2 rounded-full bg-[#1E88E5]" style={{ width: `${a.avgPercentage}%` }} />
                     </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </section>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]" aria-labelledby="attention-title">
+          <div className="flex items-center justify-between mb-1">
+            <h2 id="attention-title" className="text-base font-semibold text-[#111827] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#B45309]" aria-hidden="true" /> Precisam de atenção
+            </h2>
+            <button onClick={() => go('/teacher/students')} className="text-sm text-[#1E88E5] font-semibold">Alunos</button>
+          </div>
+          <p className="text-xs text-[#6B7280] mb-3">Sem acesso há 7+ dias, prazo vencido ou atrasados no plano</p>
+          {!data ? <div className="space-y-2">{[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-12" />)}</div>
+            : data.attentionStudents.length === 0 ? <p className="text-sm text-[#9CA3AF]">Todos os alunos estão em dia.</p> : (
+              <ul className="divide-y divide-gray-100">
+                {data.attentionStudents.map((s) => (
+                  <li key={s.studentId}>
+                    <button onClick={() => go(`/teacher/students/${s.studentId}`)} className="w-full text-left py-2.5 flex items-start gap-3">
+                      <span className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold bg-[#FFFBEB] text-[#B45309] flex-shrink-0" aria-hidden="true">
+                        {(s.studentName || '?')[0].toUpperCase()}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-[#111827] truncate">{s.studentName}</div>
+                        <ul className="text-xs text-[#6B7280] space-y-0.5 mt-0.5">
+                          {s.reasons.map((r) => <li key={r}>{r}</li>)}
+                        </ul>
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </section>
+
+        <section className="bg-white rounded-2xl p-5 border border-gray-50 shadow-[0_2px_16px_rgba(0,0,0,0.06)]" aria-labelledby="student-achievements-title">
+          <h2 id="student-achievements-title" className="text-base font-semibold text-[#111827] flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-[#A16207]" aria-hidden="true" /> Conquistas recentes dos alunos
+          </h2>
+          <p className="text-xs text-[#6B7280] mb-3">Metas que seus alunos bateram</p>
+          {!data ? <div className="space-y-2">{[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-12" />)}</div>
+            : data.recentAchievements.length === 0 ? <p className="text-sm text-[#9CA3AF]">Nenhuma conquista ainda.</p> : (
+              <ul className="divide-y divide-gray-100">
+                {data.recentAchievements.map((a) => (
+                  <li key={`${a.studentId}-${a.code}-${a.level}`}>
+                    <button onClick={() => go(`/teacher/students/${a.studentId}`)} className="w-full text-left py-2.5 flex items-center gap-3">
+                      <AchievementMedal icon={a.icon} level={a.level} size="sm" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm text-[#111827] truncate"><strong className="font-semibold">{a.studentName}</strong> · {a.title} {a.tier}</div>
+                        <div className="text-xs text-[#6B7280]">{unitLabel(a.target, a.unit)}</div>
+                      </div>
+                      <time className="text-xs text-[#9CA3AF] whitespace-nowrap" dateTime={a.unlockedAt}>{formatDate(a.unlockedAt)}</time>
+                    </button>
                   </li>
                 ))}
               </ul>
