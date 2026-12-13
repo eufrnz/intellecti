@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Search, Filter, Calendar, Users, Clock, CheckCircle, X, ChevronDown } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Clock, CheckCircle, Check, X, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import type { NavigationProps } from '../../App';
 import { 
@@ -13,6 +13,7 @@ import {
 } from '../../services/assignmentService';
 import { fetchStudyPlans, type StudyPlanResponse } from '../../services/lessonService';
 import { ListSkeleton } from '../shared/Skeletons';
+import { pillTabClass, plural, primaryButtonClass } from '../shared/activityStyles';
 
 // Tipagem da resposta de tarefa vinda do seu backend
 export interface AssignmentResponse {
@@ -28,11 +29,26 @@ export interface AssignmentResponse {
   avgGrade?: number;
 }
 
+// Status derivado das datas: a atribuição abre em availableAt e fecha sozinha após dueDate.
 const statusConfig: Record<string, {bg: string; text: string; dot: string; label: string}> = {
-  active: { bg: '#F0FDF4', text: '#22C55E', dot: '#22C55E', label: 'Active' },
-  upcoming: { bg: '#FFFBEB', text: '#F59E0B', dot: '#F59E0B', label: 'Upcoming' },
-  completed: { bg: '#EFF6FF', text: '#1E88E5', dot: '#1E88E5', label: 'Completed' },
-  draft: { bg: '#F9FAFB', text: '#6B7280', dot: '#9CA3AF', label: 'Draft' },
+  active: { bg: '#F0FDF4', text: '#15803D', dot: '#22C55E', label: 'Em andamento' },
+  upcoming: { bg: '#FFFBEB', text: '#B45309', dot: '#F59E0B', label: 'Agendada' },
+  completed: { bg: '#F3F4F6', text: '#4B5563', dot: '#9CA3AF', label: 'Encerrada' },
+};
+
+const STATUS_FILTERS = [
+  { id: 'all', label: 'Todas' },
+  { id: 'active', label: 'Em andamento' },
+  { id: 'upcoming', label: 'Agendadas' },
+  { id: 'completed', label: 'Encerradas' },
+] as const;
+
+// "2026-12-07" → "07 de dez." (o mesmo formato do painel)
+const formatShortDate = (iso: string) => {
+  if (!iso) return '';
+  const date = new Date(`${iso.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(date);
 };
 
 // Converte "YYYY-MM-DD" para "DD/MM/YYYY"
@@ -53,23 +69,20 @@ export function Assignments(_props: NavigationProps) {
   const [assignmentsList, setAssignmentsList] = useState<AssignmentResponse[]>([]);
   const [progressByAssignment, setProgressByAssignment] = useState<Record<string, StudentAssignmentProgress[]>>({});
   const [expandedAssignment, setExpandedAssignment] = useState<string | null>(null);
-  const [isLoadingAssignments, setIsLoadingAssignments] = useState(false);
+  // Começa carregando: a primeira busca roda ao montar; recargas (após criar) não piscam o skeleton.
+  const [isLoadingAssignments, setIsLoadingAssignments] = useState(true);
 
   const [createForm, setCreateForm] = useState({
     planId: '',
     availableDate: '',
     dueDate: '',
-    status: 'active',
   });
   const [availablePlans, setAvailablePlans] = useState<StudyPlanResponse[]>([]);
   const [studentsList, setStudentsList] = useState<StudentResponse[]>([]);
-  const [, setIsLoadingStudents] = useState(false);
   const [isSavingAssignment, setIsSavingAssignment] = useState(false);
 
   // Carrega todos os dados necessários da API ao montar a tela
   const loadData = async () => {
-    setIsLoadingStudents(true);
-    setIsLoadingAssignments(true);
     try {
       const [plans, students, dbAssignments] = await Promise.all([
         fetchStudyPlans(), 
@@ -90,7 +103,7 @@ export function Assignments(_props: NavigationProps) {
         const today = new Date().toISOString().slice(0, 10);
         return {
           ...a,
-          status: a.availableAt > today ? 'upcoming' : 'active',
+          status: a.availableAt > today ? 'upcoming' : a.dueDate && a.dueDate < today ? 'completed' : 'active',
           completionRate: avg(rows.map((r) => r.percentage ?? 0)),
           avgGrade: avg(rows.map((r) => r.grade ?? 0)),
         };
@@ -99,14 +112,25 @@ export function Assignments(_props: NavigationProps) {
       console.error(error);
       toast.error('Erro ao carregar os dados do servidor.');
     } finally {
-      setIsLoadingStudents(false);
       setIsLoadingAssignments(false);
     }
   };
 
   useEffect(() => {
+    // Carregamento inicial: o setState só acontece depois do await (assíncrono), não durante o efeito.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData();
   }, []);
+
+  // Esc fecha o modal de criação.
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isSavingAssignment) setShowCreate(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showCreate, isSavingAssignment]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   // Filtra as tarefas vindas do banco baseado na busca e no status selecionado
   const filtered = assignmentsList.filter(a => {
@@ -128,9 +152,13 @@ export function Assignments(_props: NavigationProps) {
   };
 
   const handleCreate = async () => {
-    if (!createForm.planId) { toast.error('Please select a study plan'); return; }
-    if (selectedStudents.length === 0) { toast.error('Please select at least one student'); return; }
-    if (!createForm.dueDate) { toast.error('Please set a due date'); return; }
+    if (!createForm.planId) { toast.error('Escolha um plano de estudo.'); return; }
+    if (selectedStudents.length === 0) { toast.error('Selecione pelo menos um aluno.'); return; }
+    if (!createForm.dueDate) { toast.error('Defina o prazo de entrega.'); return; }
+    if (createForm.dueDate < (createForm.availableDate || todayIso)) {
+      toast.error('O prazo precisa ser depois da data de início.');
+      return;
+    }
 
     const selectedPlan = availablePlans.find(plan => plan.id === createForm.planId);
     if (!selectedPlan?.id) {
@@ -150,16 +178,16 @@ export function Assignments(_props: NavigationProps) {
         students: selectedStudents,
       });
       
-      toast.success('Assignment publicado com sucesso!');
+      toast.success('Atribuição publicada com sucesso!');
       setShowCreate(false);
       setSelectedStudents([]);
-      setCreateForm({ planId: '', availableDate: '', dueDate: '', status: 'active' });
+      setCreateForm({ planId: '', availableDate: '', dueDate: '' });
       
       // Recarrega a lista para mostrar a nova tarefa na hora
       await loadData();
     } catch (error) {
       console.error(error);
-      toast.error('Falha ao publicar a assignment.');
+      toast.error('Não foi possível publicar a atribuição. Tente novamente.');
     } finally {
       setIsSavingAssignment(false);
     }
@@ -167,54 +195,45 @@ export function Assignments(_props: NavigationProps) {
 
   return (
     <div className="p-4 lg:p-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-xl lg:text-2xl" style={{fontWeight: 700, color: '#111827'}}>Assignments</h1>
+          <h1 className="text-xl lg:text-2xl" style={{fontWeight: 700, color: '#111827'}}>Atribuições</h1>
           <p className="text-[#6B7280] text-sm mt-0.5">
-            {assignmentsList.length} total · {assignmentsList.filter(a => (a.status || 'active') === 'active').length} active
+            {plural(assignmentsList.length, 'atribuição', 'atribuições')} · {assignmentsList.filter(a => (a.status || 'active') === 'active').length} em andamento
           </p>
         </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-sm shadow-lg shadow-[#1E88E5]/20"
-          style={{background: 'linear-gradient(135deg, #1E88E5, #42A5F5)', fontWeight: 600}}
-        >
-          <Plus className="w-4 h-4"/>
-          <span className="hidden sm:inline">New Assignment</span>
-          <span className="sm:hidden">New</span>
+        <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+          <Plus className="w-4 h-4" aria-hidden="true"/>
+          Nova atribuição
         </button>
       </div>
 
       {/* Search + Filter */}
-      <div className="flex gap-3 mb-5">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF]"/>
+      <div className="flex flex-col sm:flex-row gap-3 mb-5">
+        <div className="relative flex-1 sm:max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280]" aria-hidden="true"/>
           <input
-            type="text"
-            placeholder="Search assignments..."
+            type="search"
+            aria-label="Buscar atribuições por plano"
+            placeholder="Buscar por plano de estudo…"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2.5 text-sm bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1E88E5]/20 focus:border-[#1E88E5]"
           />
         </div>
-        <div className="flex gap-2">
-          {['all', 'active', 'upcoming', 'completed'].map(s => (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Filtrar por status">
+          {STATUS_FILTERS.map(({ id, label }) => (
             <button
-              key={s}
-              onClick={() => setSelectedStatus(s)}
-              className="px-3 py-2 rounded-xl text-xs capitalize transition-all hidden sm:block"
-              style={{
-                background: selectedStatus === s ? '#1E88E5' : '#F3F4F6',
-                color: selectedStatus === s ? 'white' : '#6B7280',
-                fontWeight: selectedStatus === s ? 600 : 400
-              }}
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={selectedStatus === id}
+              onClick={() => setSelectedStatus(id)}
+              className={pillTabClass(selectedStatus === id)}
             >
-              {s}
+              {label}
             </button>
           ))}
-          <button className="sm:hidden w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-gray-200 text-[#6B7280]">
-            <Filter className="w-4 h-4"/>
-          </button>
         </div>
       </div>
 
@@ -239,31 +258,33 @@ export function Assignments(_props: NavigationProps) {
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1.5">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
                       <h3 className="text-base" style={{fontWeight: 700, color: '#111827'}}>
-                        {assignment.name || `Task - ${assignment.studyPlanTitle}`}
+                        {assignment.name || assignment.studyPlanTitle}
                       </h3>
                       <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs" style={{background: s.bg, color: s.text, fontWeight: 600}}>
-                        <div className="w-1.5 h-1.5 rounded-full" style={{background: s.dot}}/>
+                        <div className="w-1.5 h-1.5 rounded-full" style={{background: s.dot}} aria-hidden="true"/>
                         {s.label}
                       </div>
                     </div>
-                    <div className="text-xs text-[#6B7280] mb-2">{assignment.studyPlanTitle}</div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#6B7280]">
-                      <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5"/> {totalStudents} students</span>
-                      <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5"/> Due {assignment.dueDate}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6B7280]">
+                      <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" aria-hidden="true"/> {plural(totalStudents, 'aluno', 'alunos')}</span>
+                      <span className="flex items-center gap-1 tabular-nums">
+                        <Calendar className="w-3.5 h-3.5" aria-hidden="true"/>
+                        {assignment.availableAt ? `${formatShortDate(assignment.availableAt)} → ` : ''}{formatShortDate(assignment.dueDate)}
+                      </span>
                       {avgG > 0 && (
-                        <span className="flex items-center gap-1 text-[#22C55E]"><CheckCircle className="w-3.5 h-3.5"/> Média {avgG} pts</span>
+                        <span className="flex items-center gap-1 text-[#15803D]"><CheckCircle className="w-3.5 h-3.5" aria-hidden="true"/> Média {avgG} pts</span>
                       )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3">
                     {/* Progress ring */}
-                    <div className="flex flex-col items-center">
+                    <div className="flex flex-col items-center" role="img" aria-label={`${compRate}% concluído`}>
                       <div className="relative w-12 h-12">
-                        <svg viewBox="0 0 48 48" className="w-12 h-12 -rotate-90">
-                          <circle cx="24" cy="24" r="20" fill="none" stroke="#F3F4F6" strokeWidth="4"/>
+                        <svg viewBox="0 0 48 48" className="w-12 h-12 -rotate-90" aria-hidden="true">
+                          <circle cx="24" cy="24" r="20" fill="none" stroke="#E5E7EB" strokeWidth="4"/>
                           <circle
                             cx="24"
                             cy="24"
@@ -276,17 +297,18 @@ export function Assignments(_props: NavigationProps) {
                             strokeLinecap="round"
                           />
                         </svg>
-                        <div className="absolute inset-0 flex items-center justify-center text-xs" style={{fontWeight: 700, color: '#111827'}}>
+                        <div className="absolute inset-0 flex items-center justify-center text-xs tabular-nums" style={{fontWeight: 700, color: '#111827'}}>
                           {compRate}%
                         </div>
                       </div>
-                      <div className="text-[10px] text-[#9CA3AF] mt-0.5">Done</div>
+                      <div className="text-[10px] text-[#6B7280] mt-0.5">concluído</div>
                     </div>
-
                     <button
+                      type="button"
+                      aria-expanded={expandedAssignment === assignment.id}
                       onClick={() => setExpandedAssignment(expandedAssignment === assignment.id ? null : assignment.id)}
-                      className="px-3 py-2 rounded-xl text-xs border border-gray-200 hover:bg-[#EFF6FF] hover:border-[#1E88E5] hover:text-[#1E88E5] transition-all"
-                      style={{fontWeight: 500, color: '#6B7280'}}
+                      className="px-3 py-2.5 rounded-xl text-xs border border-gray-200 hover:bg-[#EFF6FF] hover:border-[#1E88E5] hover:text-[#1565C0] transition-colors"
+                      style={{fontWeight: 500, color: '#4B5563'}}
                     >
                       {expandedAssignment === assignment.id ? 'Ocultar progresso' : 'Ver progresso'}
                     </button>
@@ -297,14 +319,14 @@ export function Assignments(_props: NavigationProps) {
                   <div className="mt-4 border-t border-gray-100 pt-3 space-y-2">
                     {(progressByAssignment[assignment.id] ?? []).map((row) => (
                       <div key={row.assignmentStudentId} className="flex items-center gap-3 text-sm">
-                        <div className="w-40 truncate text-[#111827]" style={{fontWeight: 500}}>
+                        <div className="w-28 sm:w-40 truncate text-[#111827]" style={{fontWeight: 500}}>
                           {[row.firstName, row.lastName].filter(Boolean).join(' ') || row.username}
                         </div>
                         <div className="flex-1 bg-gray-100 rounded-full h-2">
                           <div className="h-2 rounded-full" style={{ width: `${row.percentage}%`, background: row.completed ? '#22C55E' : '#1E88E5' }} />
                         </div>
-                        <div className="w-14 text-right text-xs text-[#6B7280]">{row.percentage}%</div>
-                        <div className="w-16 text-right text-xs" style={{color: '#B45309', fontWeight: 600}}>{row.grade ?? 0} pts</div>
+                        <div className="w-11 text-right text-xs text-[#6B7280] tabular-nums">{row.percentage}%</div>
+                        <div className="w-14 text-right text-xs tabular-nums" style={{color: '#B45309', fontWeight: 600}}>{row.grade ?? 0} pts</div>
                       </div>
                     ))}
                     {(progressByAssignment[assignment.id] ?? []).length === 0 && (
@@ -321,10 +343,22 @@ export function Assignments(_props: NavigationProps) {
       {!isLoadingAssignments && filtered.length === 0 && (
         <div className="text-center py-16">
           <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{background: '#F3F4F6'}}>
-            <Clock className="w-8 h-8 text-[#9CA3AF]"/>
+            <Clock className="w-8 h-8 text-[#9CA3AF]" aria-hidden="true"/>
           </div>
-          <h3 className="text-base mb-2" style={{fontWeight: 600, color: '#111827'}}>No assignments found</h3>
-          <p className="text-sm text-[#6B7280]">Try adjusting your search or filters</p>
+          {assignmentsList.length === 0 ? (
+            <>
+              <h3 className="text-base mb-2" style={{fontWeight: 600, color: '#111827'}}>Nenhuma atribuição ainda</h3>
+              <p className="text-sm text-[#6B7280] mb-4">Atribua um plano publicado aos seus alunos, com data de início e prazo.</p>
+              <button type="button" onClick={() => setShowCreate(true)} className={primaryButtonClass}>
+                <Plus className="w-4 h-4" aria-hidden="true"/> Nova atribuição
+              </button>
+            </>
+          ) : (
+            <>
+              <h3 className="text-base mb-2" style={{fontWeight: 600, color: '#111827'}}>Nada encontrado</h3>
+              <p className="text-sm text-[#6B7280]">Tente outra busca ou outro filtro.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -339,76 +373,91 @@ export function Assignments(_props: NavigationProps) {
             onClick={() => setShowCreate(false)}
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="create-assignment-title"
+              initial={{ scale: 0.96, opacity: 0, y: 8 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              exit={{ scale: 0.98, opacity: 0, transition: { duration: 0.15 } }}
+              transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
               onClick={e => e.stopPropagation()}
               className="bg-white rounded-2xl p-6 max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto"
             >
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl" style={{fontWeight: 700, color: '#111827'}}>Create Assignment</h2>
-                <button onClick={() => setShowCreate(false)} className="w-8 h-8 flex items-center justify-center rounded-xl hover:bg-gray-100 text-[#6B7280]">
-                  <X className="w-5 h-5"/>
+                <h2 id="create-assignment-title" className="text-xl" style={{fontWeight: 700, color: '#111827'}}>Nova atribuição</h2>
+                <button type="button" onClick={() => setShowCreate(false)} className="w-10 h-10 flex items-center justify-center rounded-xl hover:bg-gray-100 text-[#6B7280]" aria-label="Fechar">
+                  <X className="w-5 h-5" aria-hidden="true"/>
                 </button>
               </div>
 
               <div className="space-y-4">
                 {/* Study Plan select */}
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Study Plan *</label>
+                  <label htmlFor="assignment-plan" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Plano de estudo <span aria-hidden="true" className="text-[#B00003]">*</span></label>
                   <div className="relative">
                     <select
+                      id="assignment-plan"
                       value={createForm.planId}
                       onChange={e => setCreateForm({...createForm, planId: e.target.value})}
                       className="w-full px-4 py-3 pr-10 rounded-xl border border-gray-200 bg-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#1E88E5]/20 focus:border-[#1E88E5] appearance-none text-sm"
-                      style={{color: createForm.planId ? '#111827' : '#9CA3AF'}}
+                      style={{color: createForm.planId ? '#111827' : '#6B7280'}}
                     >
-                      <option value="">Select a study plan...</option>
+                      <option value="">Escolha um plano publicado…</option>
                       {availablePlans.map(plan => (
                         <option key={plan.id} value={plan.id}>
                           {plan.title ?? `Plano #${plan.id}`}
                         </option>
                       ))}
                     </select>
-                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#9CA3AF] pointer-events-none"/>
+                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6B7280] pointer-events-none" aria-hidden="true"/>
                   </div>
+                  {availablePlans.length === 0 && (
+                    <p className="text-xs text-[#B45309] mt-1.5">Nenhum plano publicado. Publique um plano em “Planos de estudo” para poder atribuí-lo.</p>
+                  )}
                 </div>
 
                 {/* Students */}
                 <div>
-                  <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>
-                    Select Students * <span className="text-[#6B7280]">({selectedStudents.length} selected)</span>
-                  </label>
-                  <div className="border border-gray-200 rounded-xl overflow-hidden">
+                  <div id="assignment-students-label" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>
+                    Alunos <span aria-hidden="true" className="text-[#B00003]">*</span> <span className="text-[#6B7280] font-normal">({plural(selectedStudents.length, 'selecionado', 'selecionados')})</span>
+                  </div>
+                  <div className="border border-gray-200 rounded-xl overflow-hidden" role="group" aria-labelledby="assignment-students-label">
+                    {selectedStudents.length > 0 && (
                     <div className="p-3 bg-[#F8FAFC] flex flex-wrap gap-1.5">
                       {selectedStudents.map(studentId => {
                         const student = studentsList.find(s => s.id === studentId);
                         return (
-                          <span key={studentId} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-white" style={{background: '#42A5F5', fontWeight: 500}}>
+                          <span key={studentId} className="flex items-center gap-1 pl-2 pr-0.5 py-0.5 rounded-lg text-xs" style={{background: '#EFF6FF', color: '#1565C0', fontWeight: 600}}>
                             {student ? `${student.firstName ?? student.username ?? 'Aluno'} ${student.lastName ?? ''}`.trim() : 'Aluno'}
-                            <button onClick={() => toggleStudent(studentId)}><X className="w-3 h-3"/></button>
+                            <button type="button" onClick={() => toggleStudent(studentId)} className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-[#DBEAFE]" aria-label="Remover aluno da seleção"><X className="w-3 h-3" aria-hidden="true"/></button>
                           </span>
                         );
                       })}
                     </div>
-                    <div className="max-h-32 overflow-y-auto divide-y divide-gray-50">
+                    )}
+                    <div className="max-h-44 overflow-y-auto divide-y divide-gray-50">
+                      {studentsList.length === 0 && (
+                        <div className="px-4 py-3 text-sm text-[#6B7280]">Nenhum aluno cadastrado ainda.</div>
+                      )}
                       {studentsList.map(student => {
                         const studentName = `${student.firstName ?? student.username ?? 'Aluno'} ${student.lastName ?? ''}`.trim();
                         return (
                           <button
                             key={student.id}
                             type="button"
+                            aria-pressed={selectedStudents.includes(student.id)}
                             onClick={() => toggleStudent(student.id)}
-                            className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-[#F8FAFC] transition-colors"
+                            className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-[#F8FAFC] transition-colors text-left"
                           >
                             <div
-                              className="w-4 h-4 rounded flex items-center justify-center border transition-all"
+                              aria-hidden="true"
+                              className="w-4 h-4 rounded flex items-center justify-center border transition-colors"
                               style={{
                                 borderColor: selectedStudents.includes(student.id) ? '#1E88E5' : '#D1D5DB',
                                 background: selectedStudents.includes(student.id) ? '#1E88E5' : 'white',
                               }}
                             >
-                              {selectedStudents.includes(student.id) && <CheckCircle className="w-3 h-3 text-white"/>}
+                              {selectedStudents.includes(student.id) && <Check className="w-3 h-3 text-white" strokeWidth={3}/>}
                             </div>
                             <span className="text-sm" style={{color: '#111827'}}>{studentName}</span>
                           </button>
@@ -419,10 +468,11 @@ export function Assignments(_props: NavigationProps) {
                 </div>
 
                 {/* Dates */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Available Date</label>
+                    <label htmlFor="assignment-start" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Início <span className="text-[#6B7280] font-normal">(padrão: hoje)</span></label>
                     <input
+                      id="assignment-start"
                       type="date"
                       value={createForm.availableDate}
                       onChange={e => setCreateForm({...createForm, availableDate: e.target.value})}
@@ -430,51 +480,31 @@ export function Assignments(_props: NavigationProps) {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Due Date *</label>
+                    <label htmlFor="assignment-due" className="block text-sm mb-1.5" style={{fontWeight: 500, color: '#374151'}}>Prazo <span aria-hidden="true" className="text-[#B00003]">*</span></label>
                     <input
+                      id="assignment-due"
                       type="date"
+                      min={createForm.availableDate || todayIso}
                       value={createForm.dueDate}
                       onChange={e => setCreateForm({...createForm, dueDate: e.target.value})}
                       className="w-full px-4 py-3 rounded-xl border border-gray-200 bg-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#1E88E5]/20 focus:border-[#1E88E5] text-sm"
                     />
                   </div>
                 </div>
-
-                {/* Status */}
-                <div>
-                  <label className="block text-sm mb-2" style={{fontWeight: 500, color: '#374151'}}>Status</label>
-                  <div className="flex gap-3">
-                    {(['draft', 'active'] as const).map(s => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setCreateForm({...createForm, status: s})}
-                        className="flex-1 py-2.5 rounded-xl border-2 text-sm capitalize transition-all"
-                        style={{
-                          borderColor: createForm.status === s ? '#1E88E5' : '#E5E7EB',
-                          background: createForm.status === s ? '#EFF6FF' : 'white',
-                          color: createForm.status === s ? '#1E88E5' : '#6B7280',
-                          fontWeight: createForm.status === s ? 600 : 400
-                        }}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               <div className="flex gap-3 mt-6">
-                <button onClick={() => setShowCreate(false)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm" style={{fontWeight: 500, color: '#6B7280'}}>
-                  Cancel
+                <button type="button" onClick={() => setShowCreate(false)} className="flex-1 py-3 rounded-xl border border-gray-200 text-sm hover:bg-gray-50" style={{fontWeight: 500, color: '#4B5563'}}>
+                  Cancelar
                 </button>
                 <button
+                  type="button"
                   onClick={handleCreate}
                   disabled={isSavingAssignment}
-                  className="flex-1 py-3 rounded-xl text-white text-sm shadow-lg shadow-[#1E88E5]/20 disabled:opacity-50"
-                  style={{background: 'linear-gradient(135deg, #1E88E5, #42A5F5)', fontWeight: 600}}
+                  aria-busy={isSavingAssignment}
+                  className={`${primaryButtonClass} flex-1 py-3`}
                 >
-                  {isSavingAssignment ? 'Publishing...' : 'Publish Assignment'}
+                  {isSavingAssignment ? 'Publicando…' : 'Publicar atribuição'}
                 </button>
               </div>
             </motion.div>

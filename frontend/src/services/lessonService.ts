@@ -1,5 +1,6 @@
 import { apiRequest } from './http';
-import type { AttachmentDTO } from './fileService';
+import { uploadFile, type AttachmentDTO } from './fileService';
+import type { ApiContentQuestion, ContentKind, ContentPayload } from '../components/shared/content/contentModel';
 
 export interface StudyPlanRequest {
   title: string;
@@ -32,6 +33,12 @@ export interface StudyPlanResponse {
         points?: number;
       } | null;
       attachments?: AttachmentDTO[];
+      type?: ContentKind;
+      videoUrl?: string | null;
+      blocks?: string | null;
+      externalUrl?: string | null;
+      embedUrl?: string | null;
+      questions?: ApiContentQuestion[];
     }>;
   }>;
 }
@@ -42,11 +49,7 @@ export interface DayRequest {
   description: string;
 }
 
-export interface ContentRequest {
-  title: string;
-  content: string;
-  orderIndex: number;
-}
+export type ContentRequest = ContentPayload | { title: string; content: string; orderIndex: number };
 
 export function createStudyPlan(payload: StudyPlanRequest): Promise<string> {
   return apiRequest<string>('/lessons/createStudyPlan', {
@@ -70,6 +73,13 @@ export function addContentToDay(dayId: string, payload: ContentRequest): Promise
     body: payload,
     errorMessage: 'Não foi possível adicionar conteúdo ao dia.',
   });
+}
+
+/** Envia os PDFs/arquivos escolhidos antes de o conteúdo existir no banco. */
+export async function uploadPendingFiles(contentId: string, files: File[]): Promise<void> {
+  for (const file of files) {
+    await uploadFile(`/lessons/content/${contentId}/files`, file);
+  }
 }
 
 /** Planos do professor logado. */

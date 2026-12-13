@@ -7,6 +7,7 @@ import com.br.intellecti.dto.activities.TopicDTO;
 import com.br.intellecti.dto.activities.TopicRequestDTO;
 import com.br.intellecti.dto.files.AttachmentDTO;
 import com.br.intellecti.exception.BadRequestException;
+import com.br.intellecti.util.WordwallUrls;
 import com.br.intellecti.exception.ForbiddenException;
 import com.br.intellecti.exception.NotFoundException;
 import com.br.intellecti.models.activities.Activity;
@@ -158,6 +159,14 @@ public class ActivityLibraryService {
 
     private static void applyActivity(Activity activity, ActivityRequestDTO dto) {
         String url = blankToNull(dto.externalUrl());
+        if (dto.type() == ActivityType.WORDWALL_GAME && url != null) {
+            // Aceita também o código <iframe> copiado em Compartilhar → </> no Wordwall.
+            String wordwall = WordwallUrls.normalize(url);
+            if (wordwall == null) {
+                throw new BadRequestException("Cole um link ou código de incorporação do Wordwall (wordwall.net).");
+            }
+            url = wordwall;
+        }
         if (url != null && !isHttpUrl(url)) {
             throw new BadRequestException("Informe um link válido começando com http:// ou https://.");
         }

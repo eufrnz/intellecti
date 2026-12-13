@@ -1,16 +1,20 @@
 package com.br.intellecti.dto.lessons.mapper;
 
 import com.br.intellecti.dto.files.AttachmentDTO;
+import com.br.intellecti.dto.lessons.response.ContentQuestionResponseDTO;
 import com.br.intellecti.dto.lessons.response.ContentResponseDTO;
 import com.br.intellecti.dto.lessons.response.DayResponseDTO;
 import com.br.intellecti.dto.lessons.response.QuestionResponseDTO;
 import com.br.intellecti.dto.lessons.response.StudyPlanResponseDTO;
 import com.br.intellecti.dto.lessons.response.TeacherSimpleDTO;
+import com.br.intellecti.models.lessons.ContentQuestion;
 import com.br.intellecti.models.lessons.Contents;
 import com.br.intellecti.models.lessons.Days;
 import com.br.intellecti.models.lessons.Question;
 import com.br.intellecti.models.lessons.StudyPlans;
 import com.br.intellecti.service.files.FileStorageService;
+import com.br.intellecti.util.WordwallUrls;
+import com.br.intellecti.util.WordwallUrls;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -81,7 +85,27 @@ public class StudyPlanMapper {
                 content.getContent(),
                 content.getOrderIndex(),
                 toQuestionDTO(content.getQuestion(), includeAnswers),
-                attachments
+                attachments,
+                content.getType(),
+                content.getVideoUrl(),
+                content.getBlocks(),
+                content.getQuestions().stream()
+                        .map(q -> toContentQuestionDTO(q, includeAnswers))
+                        .toList(),
+                content.getExternalUrl(),
+                WordwallUrls.isEmbed(content.getExternalUrl()) ? content.getExternalUrl() : null
+        );
+    }
+
+    public ContentQuestionResponseDTO toContentQuestionDTO(ContentQuestion question, boolean includeAnswers) {
+        return new ContentQuestionResponseDTO(
+                question.getId(),
+                question.getStatement(),
+                question.getQuestionType(),
+                List.copyOf(question.getOptions()),
+                includeAnswers ? question.getCorrectAnswer() : null,
+                includeAnswers ? question.getExplanation() : null,
+                question.getPoints()
         );
     }
 

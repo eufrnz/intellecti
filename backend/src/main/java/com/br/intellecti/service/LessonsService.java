@@ -2,15 +2,20 @@ package com.br.intellecti.service;
 
 import com.br.intellecti.dto.files.AttachmentDTO;
 import com.br.intellecti.dto.lessons.mapper.StudyPlanMapper;
+import com.br.intellecti.dto.lessons.request.ContentQuestionRequestDTO;
 import com.br.intellecti.dto.lessons.request.ContentRequestDTO;
 import com.br.intellecti.dto.lessons.request.DayRequestDTO;
 import com.br.intellecti.dto.lessons.request.QuestionRequestDTO;
 import com.br.intellecti.dto.lessons.request.StudyPlanRequestDTO;
 import com.br.intellecti.dto.lessons.response.QuestionResponseDTO;
 import com.br.intellecti.dto.lessons.response.StudyPlanResponseDTO;
+import com.br.intellecti.exception.BadRequestException;
 import com.br.intellecti.exception.ForbiddenException;
 import com.br.intellecti.exception.NotFoundException;
+import com.br.intellecti.models.enums.ContentType;
+import com.br.intellecti.models.enums.QuestionType;
 import com.br.intellecti.models.enums.StudyPlanStatus;
+import com.br.intellecti.models.lessons.ContentQuestion;
 import com.br.intellecti.models.lessons.Contents;
 import com.br.intellecti.models.lessons.Days;
 import com.br.intellecti.models.lessons.Question;
@@ -23,11 +28,15 @@ import com.br.intellecti.repository.QuestionRepository;
 import com.br.intellecti.repository.StudyPlanRepository;
 import com.br.intellecti.repository.TeacherRepository;
 import com.br.intellecti.service.files.FileStorageService;
+import com.br.intellecti.util.YouTubeUrls;
+import com.br.intellecti.util.WordwallUrls;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -97,10 +106,8 @@ public class LessonsService {
     public UUID addContent(UUID dayId, ContentRequestDTO dto, String username) {
         Days day = findOwnedDay(dayId, username);
         Contents contents = new Contents();
-        contents.setTitle(dto.title().trim());
-        contents.setContent(dto.content());
-        contents.setOrderIndex(dto.orderIndex());
         contents.setDay(day);
+        applyContent(contents, dto);
         return contentRepository.save(contents).getId();
     }
 
@@ -140,9 +147,96 @@ public class LessonsService {
     @Transactional
     public void updateContent(UUID contentId, ContentRequestDTO dto, String username) {
         Contents content = findOwnedContent(contentId, username);
+        applyContent(content, dto);
+    }
+
+    /** Aplica título, tipo e os dados específicos de cada tipo (blocos, vídeo, perguntas). */
+    static void applyContent(Contents content, ContentRequestDTO dto) {
+        ContentType type = dto.type() == null ? ContentType.LESSON : dto.type();
         content.setTitle(dto.title().trim());
-        content.setContent(dto.content());
+        content.setContent(dto.content() == null ? "" : dto.content().trim());
         content.setOrderIndex(dto.orderIndex());
+        content.setType(type);
+        content.setBlocks(type == ContentType.LESSON ? blankToNull(dto.blocks()) : null);
+
+        if (type == ContentType.VIDEO) {
+            if (YouTubeUrls.extractId(dto.videoUrl()) == null) {
+                throw new BadRequestException("Informe um link válido do YouTube.");
+            }
+            content.setVideoUrl(dto.videoUrl().trim());
+        } else {
+            content.setVideoUrl(null);
+        }
+
+        if (type == ContentType.WORDWALL) {
+            String url = WordwallUrls.normalize(dto.externalUrl());
+            if (url == null) {
+                throw new BadRequestException("Cole o código de incorporação ou o link do jogo do Wordwall.");
+            }
+            content.setExternalUrl(url);
+        } else {
+            content.setExternalUrl(null);
+        }
+
+        if (type.hasQuestions()) {
+            List<ContentQuestionRequestDTO> questions = dto.questions() == null ? List.of() : dto.questions();
+            if (questions.isEmpty()) {
+                throw new BadRequestException(type == ContentType.QUIZ
+                        ? "Adicione pelo menos uma pergunta ao quiz."
+                        : "Adicione pelo menos uma pergunta ao exercício.");
+            }
+            replaceQuestions(content, type, questions);
+        } else {
+            content.getQuestions().clear();
+        }
+    }
+
+    /** Atualiza as perguntas por posição (mantém os IDs já respondidos pelos alunos). */
+    private static void replaceQuestions(Contents content, ContentType type, List<ContentQuestionRequestDTO> requests) {
+        List<ContentQuestion> current = content.getQuestions();
+        while (current.size() > requests.size()) {
+            current.remove(current.size() - 1);
+        }
+        for (int i = 0; i < requests.size(); i++) {
+            ContentQuestionRequestDTO dto = requests.get(i);
+            ContentQuestion question;
+            if (i < current.size()) {
+                question = current.get(i);
+            } else {
+                question = new ContentQuestion();
+                question.setContent(content);
+                current.add(question);
+            }
+            QuestionType questionType = dto.questionType() != null ? dto.questionType()
+                    : type == ContentType.QUIZ ? QuestionType.MULTIPLE_CHOICE : QuestionType.SHORT_ANSWER;
+            String correct = dto.correctAnswer().trim();
+            List<String> options = new ArrayList<>();
+            if (questionType != QuestionType.SHORT_ANSWER) {
+                options = (dto.options() == null ? List.<String>of() : dto.options()).stream()
+                        .filter(Objects::nonNull)
+                        .map(String::trim)
+                        .filter(o -> !o.isEmpty())
+                        .toList();
+                if (options.size() < 2) {
+                    throw new BadRequestException("A pergunta " + (i + 1) + " precisa de pelo menos 2 alternativas.");
+                }
+                if (!options.contains(correct)) {
+                    throw new BadRequestException("Selecione a alternativa correta da pergunta " + (i + 1) + ".");
+                }
+            }
+            question.setStatement(dto.statement().trim());
+            question.setQuestionType(questionType);
+            question.getOptions().clear();
+            question.getOptions().addAll(options);
+            question.setCorrectAnswer(correct);
+            question.setExplanation(blankToNull(dto.explanation()));
+            question.setPoints(dto.points() == null ? 10 : dto.points());
+            question.setOrderIndex(i);
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @Transactional

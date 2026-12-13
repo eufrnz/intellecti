@@ -24,6 +24,18 @@ export interface ContentDTO {
   orderIndex: number;
   question?: QuestionDTO | null;
   attachments?: AttachmentDTO[];
+  type?: string;
+  videoUrl?: string | null;
+  externalUrl?: string | null;
+  embedUrl?: string | null;
+  blocks?: string | null;
+  questions?: Array<{
+    id: string;
+    statement: string;
+    questionType: string;
+    options: string[];
+    points: number;
+  }>;
 }
 
 export interface DayDTO {
@@ -110,5 +122,30 @@ export function answerContentQuestion(assignmentId: string, contentId: string, a
     method: 'POST',
     body: { answer },
     errorMessage: 'Não foi possível enviar a resposta.',
+  });
+}
+
+export interface ContentQuizResultDTO {
+  correctCount: number;
+  total: number;
+  pointsEarned: number;
+  maxPoints: number;
+  results: Array<{
+    questionId: string;
+    answer: string;
+    correct: boolean;
+    correctAnswer: string;
+    explanation: string | null;
+    pointsEarned: number;
+  }>;
+  progress: AssignmentProgressDTO;
+}
+
+/** Envia as respostas de um quiz/exercício do plano (pode ser refeito). */
+export function submitContentQuiz(assignmentId: string, contentId: string, answers: Record<string, string>): Promise<ContentQuizResultDTO> {
+  return apiRequest<ContentQuizResultDTO>(`/student-assignment/${assignmentId}/contents/${contentId}/quiz`, {
+    method: 'POST',
+    body: { answers },
+    errorMessage: 'Não foi possível enviar as respostas.',
   });
 }

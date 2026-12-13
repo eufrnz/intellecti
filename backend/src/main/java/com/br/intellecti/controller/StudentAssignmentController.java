@@ -5,6 +5,8 @@ import com.br.intellecti.dto.assignment.withoutStudents.response.AssignmentStude
 import com.br.intellecti.dto.progress.AnswerRequestDTO;
 import com.br.intellecti.dto.progress.AnswerResultDTO;
 import com.br.intellecti.dto.progress.AssignmentProgressDTO;
+import com.br.intellecti.dto.progress.ContentQuizAnswersDTO;
+import com.br.intellecti.dto.progress.ContentQuizResultDTO;
 import com.br.intellecti.service.AssignmentService;
 import com.br.intellecti.service.StudentProgressService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -62,5 +64,13 @@ public class StudentAssignmentController {
                                   @Valid @RequestBody AnswerRequestDTO dto,
                                   @AuthenticationPrincipal JWTUserData user) {
         return progressService.answerQuestion(assignmentStudentId, contentId, dto, user.username());
+    }
+
+    @PostMapping("/{assignmentStudentId}/contents/{contentId}/quiz")
+    @Operation(summary = "Envia as respostas de um quiz/exercício do plano; devolve a correção de cada pergunta")
+    public ContentQuizResultDTO submitQuiz(@PathVariable UUID assignmentStudentId, @PathVariable UUID contentId,
+                                           @Valid @RequestBody ContentQuizAnswersDTO dto,
+                                           @AuthenticationPrincipal JWTUserData user) {
+        return progressService.submitQuiz(assignmentStudentId, contentId, dto, user.username());
     }
 }

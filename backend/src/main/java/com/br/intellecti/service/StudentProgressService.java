@@ -4,12 +4,15 @@ import com.br.intellecti.dto.progress.AnswerRequestDTO;
 import com.br.intellecti.dto.progress.AnswerResultDTO;
 import com.br.intellecti.dto.progress.AssignmentProgressDTO;
 import com.br.intellecti.dto.progress.ContentProgressDTO;
+import com.br.intellecti.dto.progress.ContentQuizAnswersDTO;
+import com.br.intellecti.dto.progress.ContentQuizResultDTO;
 import com.br.intellecti.dto.progress.StudentAssignmentProgressDTO;
 import com.br.intellecti.exception.BadRequestException;
 import com.br.intellecti.exception.ForbiddenException;
 import com.br.intellecti.exception.NotFoundException;
 import com.br.intellecti.models.lessons.Assignment;
 import com.br.intellecti.models.lessons.AssignmentStudent;
+import com.br.intellecti.models.lessons.ContentQuestion;
 import com.br.intellecti.models.lessons.Contents;
 import com.br.intellecti.models.lessons.Question;
 import com.br.intellecti.models.lessons.StudentProgress;
@@ -20,10 +23,13 @@ import com.br.intellecti.repository.StudentProgressRepository;
 import com.br.intellecti.util.AnswerMatcher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,6 +49,7 @@ public class StudentProgressService {
     private final ContentRepository contentRepository;
     private final StudentProgressRepository progressRepository;
     private final Clock clock;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public StudentProgressService(AssignmentService assignmentService,
                                   AssignmentRepository assignmentRepository,
@@ -101,6 +108,53 @@ public class StudentProgressService {
 
         return new AnswerResultDTO(correct, question.getCorrectAnswer(), question.getExplanation(), points,
                 toProgressDTO(assignmentStudent));
+    }
+
+    /**
+     * Corrige um quiz (alternativas) ou exercício (resposta escrita) do plano. Pode ser refeito:
+     * a última tentativa substitui a anterior. As respostas ficam salvas em JSON no progresso.
+     */
+    @Transactional
+    public ContentQuizResultDTO submitQuiz(UUID assignmentStudentId, UUID contentId, ContentQuizAnswersDTO dto,
+                                           String username) {
+        AssignmentStudent assignmentStudent = assignmentService.findOwnedStudentAssignment(assignmentStudentId, username);
+        Contents content = findContentOfAssignment(assignmentStudent, contentId);
+        if (!content.getType().hasQuestions() || content.getQuestions().isEmpty()) {
+            throw new BadRequestException("Este conteúdo não possui perguntas.");
+        }
+
+        List<ContentQuizResultDTO.QuestionResult> results = new ArrayList<>();
+        Map<String, String> saved = new LinkedHashMap<>();
+        List<String> correctIds = new ArrayList<>();
+        int points = 0;
+        for (ContentQuestion question : content.getQuestions()) {
+            String given = dto.answers().get(question.getId());
+            String answer = given == null ? "" : given.trim();
+            boolean correct = !answer.isEmpty() && answersMatch(answer, question.getCorrectAnswer());
+            int earned = correct && question.getPoints() != null ? question.getPoints() : 0;
+            points += earned;
+            saved.put(question.getId().toString(), answer);
+            if (correct) {
+                correctIds.add(question.getId().toString());
+            }
+            results.add(new ContentQuizResultDTO.QuestionResult(question.getId(), answer, correct,
+                    question.getCorrectAnswer(), question.getExplanation(), earned));
+        }
+
+        Map<String, Object> stored = new LinkedHashMap<>();
+        stored.put("answers", saved);
+        stored.put("correct", correctIds);
+        StudentProgress progress = findOrCreateProgress(assignmentStudent, content);
+        progress.setAnswer(JSON.writeValueAsString(stored));
+        progress.setCorrect(correctIds.size() == results.size());
+        progress.setPointsEarned(points);
+        progress.setCompleted(true);
+        progress.setCompletedAt(LocalDateTime.now(clock));
+        progressRepository.save(progress);
+        recalculate(assignmentStudent);
+
+        return new ContentQuizResultDTO(correctIds.size(), results.size(), points, content.maxQuestionPoints(),
+                results, toProgressDTO(assignmentStudent));
     }
 
     /** Professor acompanha o progresso de todos os alunos de uma atribuição sua. */

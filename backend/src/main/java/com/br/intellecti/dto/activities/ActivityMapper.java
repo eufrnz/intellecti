@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import com.br.intellecti.util.WordwallUrls;
+
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -148,8 +150,9 @@ public class ActivityMapper {
         if (vimeo.find()) {
             return "https://player.vimeo.com/video/" + vimeo.group(1);
         }
-        if (url.contains("wordwall.net/") && url.contains("/embed/")) {
-            return url;
+        String wordwall = WordwallUrls.normalize(url);
+        if (WordwallUrls.isEmbed(wordwall)) {
+            return wordwall;
         }
         return null;
     }
