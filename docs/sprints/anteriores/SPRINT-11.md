@@ -47,3 +47,38 @@ As capturas de tela ficam em `tests/e2e/shots/` (ignoradas pelo git).
 - Variáveis de produção: `DATABASE_URL`, `DATABASE_NAME`, `DATABASE_PASSWORD`, `JWT_SECRET`,
   `CORS_ALLOWED_ORIGINS` (URL do front) e, no front, `VITE_API_BASE_URL`.
 - Documentação de todas as sprints: `docs/sprints/`.
+
+## Rodada final: conquistas, "Minha conta" e painéis completos
+
+### Conquistas infinitas e dinâmicas (aluno)
+- 9 famílias calculadas sobre dados reais (`AchievementService`): Sequência de fogo (maior sequência de dias),
+  Presença (dias de estudo), **Meta batida** (metas semanais), Colecionador de pontos, Mão na massa (entregas),
+  Gabaritou (notas máximas), Explorador (conteúdos concluídos), Missão cumprida (planos concluídos) e Revisão em dia.
+- **Níveis infinitos** (`AchievementFamily`): alvos fixos nos primeiros níveis e depois um passo constante
+  (ex.: sequência 3, 7, 14, 30, 60, 100, 150, 200, ...). Nomes: Bronze, Prata, Ouro, Platina, Diamante, Mestre,
+  Lenda I, Lenda II, ...; sempre existe um próximo nível.
+- **Meta semanal dinâmica** (`StudyCalendar`): a meta de dias de estudo de cada semana é a média das 4 semanas
+  anteriores + 1 (entre 2 e 7). Quem estuda mais recebe metas maiores; quem está voltando, metas alcançáveis.
+- Cada nível alcançado é gravado uma vez (`student_achievement`, migração V19, `insert ... on conflict do nothing`)
+  e nunca se perde, mesmo se o valor cair (ex.: atribuição removida pelo fechamento automático).
+- Aviso (toast) de conquista nova ao navegar no portal do aluno; depois a conquista é marcada como vista.
+- API: `GET /api/student/achievements`, `POST /api/student/achievements/seen`. As conquistas também são
+  atualizadas no login.
+- Telas: **Conquistas** (`/student/achievements`), cartões no Painel, Perfil e no detalhe do aluno (professor).
+
+### Minha conta (aluno e professor)
+- `/student/account` e `/teacher/account`: nome e sobrenome (opcional para o professor, migração V19),
+  usuário, e-mail, troca de senha (exige a senha atual) e sair da conta.
+- API: `GET/PUT /api/account` (devolve um token novo, porque o token carrega o nome de usuário) e
+  `PUT /api/account/password`.
+
+### Painéis
+- **Aluno**: meta da semana, próximas conquistas (3 mais perto de subir de nível) e ranking com a posição do aluno.
+- **Professor**: 8 indicadores, "Precisam de atenção" (sem acesso há 7+ dias, prazo vencido ou ≥ 30 pontos
+  percentuais atrás do esperado pelo calendário) e conquistas recentes dos alunos.
+- **Análises**: alunos ativos por semana, distribuição das notas e desempenho por aba (Gramática/Vocabulário/Skills).
+
+### Testes
+- Unitários: `AchievementRulesTest`, `AccountServiceTest` (64 testes no total, todos passando).
+- E2E: novo `tests/e2e/06-account-achievements.js`. Os cenários 02/03 agora usam as pastas do professor criado
+  na execução, então a bateria também passa num banco que já tem dados (97 passos, nenhuma falha).

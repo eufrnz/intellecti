@@ -1,41 +1,36 @@
-# Sprint 02 — Planos de estudo completos e questões de fixação
+# Sprint 02 — Planos de estudo e atribuições
 
-**Período planejado:** 14/12 – 25/12/2026 · **Branch:** `sprint/02-planos-de-estudo`
+**Período:** 15/12/2026 – 11/01/2027 · **Apresentação:** 11/01/2027 · **Situação:** código pronto, faltam ajustes
 
-## O que foi feito
-- Edição do plano (título, descrição, status rascunho/publicado).
-- Edição e remoção de dias e de conteúdos.
-- Questão de fixação por conteúdo: **pergunta**, resposta correta, explicação e pontuação
-  (a tabela `question` não tinha o enunciado — adicionado na migração `V12__ADD_QUESTION_STATEMENT.sql`).
-- O aluno recebe a pergunta **sem** gabarito; o professor vê tudo.
-- Front: os botões **View** e **Edit** dos cards de plano (que não faziam nada) abrem o novo editor;
-  removida a barra de progresso fictícia (fixa em 45%).
+## Objetivo
+O professor monta um plano de estudos dia a dia, entrega para os alunos com prazo e acompanha quem está
+em dia; o aluno sabe exatamente o que estudar hoje.
 
-## Endpoints novos (`LessonsController`, somente professor dono)
-| Método | Rota | Função |
-|---|---|---|
-| PUT | `/api/lessons/study-plan/{id}` | Edita plano |
-| PUT / DELETE | `/api/lessons/day/{dayId}` | Edita / remove dia |
-| PUT / DELETE | `/api/lessons/content/{contentId}` | Edita / remove conteúdo |
-| PUT / DELETE | `/api/lessons/content/{contentId}/question` | Cria-ou-substitui / remove a questão |
+## O que entra
+- **Assistente de plano**: plano → dias → conteúdos em ordem, de 6 tipos: aula em blocos (layouts prontos,
+  blocos reordenáveis), vídeo do YouTube com prévia, quiz, exercício, leitura em PDF e jogo do Wordwall.
+- Editar e remover dias e conteúdos; arrastar para reordenar; "ver como aluno"; rascunho/publicado.
+- Questão de fixação por conteúdo, com gabarito, explicação e pontos.
+- **Atribuição** de um plano a vários alunos, com data de início e prazo.
+- Aluno: "Minhas tarefas", abrir o plano, estudar os conteúdos, responder quiz e questões, marcar como concluído.
+- Progresso individual (percentual e nota) visto pelo aluno e pelo professor.
 
-## Como funciona
-- **Uma questão por conteúdo** (`question.content_id` é `UNIQUE`). `LessonsService.saveQuestion` reaproveita a
-  existente ou cria uma nova (`content.setQuestion(question)`), por isso o endpoint é `PUT` (idempotente).
-- **Visões diferentes no mesmo mapper** — `dto/lessons/mapper/StudyPlanMapper.java`:
-  ```java
-  public StudyPlanResponseDTO toDTO(StudyPlans p)        { return toDTO(p, true);  } // professor
-  public StudyPlanResponseDTO toStudentDTO(StudyPlans p) { return toDTO(p, false); } // aluno
-  ```
-  Com `includeAnswers = false`, `correctAnswer` e `explanation` saem nulos. `OpenedAssignmentMapper` usa
-  `toStudentDTO`, eliminando o código duplicado que existia.
-- Remover dia/conteúdo usa `orphanRemoval` do JPA + `ON DELETE CASCADE` do banco (sprint 01).
+## O que falta arrumar nesta sprint
+- Fechamento automático **apaga** atribuições vencidas, levando as notas e pontos do aluno (backlog #2):
+  trocar por "encerrada", mantendo o histórico.
+- Wordwall: aceitar só o link do jogo ou o código de incorporação; avisar quando for link de busca (backlog #7).
+- Commitar o assistente de conteúdo (hoje só no diretório de trabalho: migrações V17 e V18).
+- Rodar `02-teacher-flow.js`, `03-student-flow.js` e `05-content-builder.js` em banco limpo.
 
-## Front-end
-- `frontend/src/components/teacher/StudyPlanEditor.tsx`: modal com dados básicos, publicar/voltar para
-  rascunho, CRUD de dias (`DayEditor`), conteúdos (`ContentEditor`) e questão de fixação.
-- `frontend/src/services/lessonService.ts`: `updateStudyPlan`, `updateDay`, `deleteDay`, `updateContent`,
-  `deleteContent`, `saveQuestion`, `deleteQuestion`, `publishStudyPlan`, `fetchStudyPlanById`.
+## Roteiro sugerido da apresentação
+1. Professor cria um plano de 2 dias no assistente, com aula em blocos, vídeo, quiz e PDF; publica.
+2. Atribui a dois alunos com prazo de uma semana.
+3. Aluno abre "Minhas tarefas", estuda o dia 1, erra e acerta uma questão, vê o progresso subir.
+4. Professor vê o progresso e a nota de cada aluno na atribuição.
 
-## Testes
-`tests/api/smoke_s2.py`: edição, dono (403), questão com/sem enunciado, aluno sem gabarito, remoções.
+## Como funciona (documentação técnica)
+- Planos e questões de fixação: [anteriores/SPRINT-02.md](anteriores/SPRINT-02.md)
+- Progresso do aluno: [anteriores/SPRINT-03.md](anteriores/SPRINT-03.md)
+
+## Commits
+Lista completa em [SPRINTS.md](../SPRINTS.md#sprint-02--planos-de-estudo-e-atribuições).

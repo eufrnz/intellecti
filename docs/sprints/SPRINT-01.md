@@ -1,72 +1,55 @@
-# Sprint 01 — Segurança, autorização e base da API
+# Sprint 01 — Acesso e criação de atividades
 
-**Período planejado:** 30/11 – 11/12/2026 · **Branch:** `sprint/01-seguranca-base`
+**Período:** 17/11 – 14/12/2026 · **Apresentação:** 14/12/2026 · **Situação:** pronta
 
-## O que foi feito
-| Item | Situação antes | Agora |
-|---|---|---|
-| Autorização por perfil | Qualquer usuário logado chamava qualquer rota | Rotas de professor exigem `ROLE_TEACHER`; rotas de aluno exigem `ROLE_STUDENT` |
-| Isolamento de dados | Professor podia excluir/editar plano de outro; aluno abria atribuição de outro aluno; `get-all-study-plans` expunha todos os planos | Toda operação confere o dono do recurso (403 se não for) |
-| Erros | Tudo virava `RuntimeException` → HTTP 500 | Respostas padronizadas 400/401/403/404/409/413 com mensagem em português |
-| E-mail/usuário únicos | Só e-mail era checado; usuário duplicado estourava no banco | `409 Conflict` para os dois |
-| Validação | `if (x != null)` manuais | Bean Validation (`@NotBlank`, `@Email`, `@Size`…) nos DTOs |
-| CORS | `allowedOrigins("http://**")` + `allowCredentials(true)` (configuração inválida) | Origens configuráveis por `CORS_ALLOWED_ORIGINS`, com padrões |
-| Fechamento automático | `@Scheduled` existia, mas faltava `@EnableScheduling` → **nunca rodava** | Roda todo dia à meia-noite (fuso `America/Sao_Paulo`) |
-| Filtro JWT | Montava `"ROLE" + role` (sem `_`) | Corrigido |
-| Ordenação | Dias e conteúdos voltavam em ordem aleatória | `@OrderBy` por número do dia e `orderIndex` |
-| Exclusão em cascata | Excluir plano com progresso de aluno quebrava por FK | `ON DELETE CASCADE` no banco (V11) |
+## Objetivo
+Uma pessoa nova consegue criar a conta, entrar com o perfil certo (professor ou aluno) e o professor
+consegue montar a biblioteca de atividades que os alunos vão usar.
 
-## Como funciona
+## O que entra
+### Contas e acesso
+- Cadastro separado de **professor** e **aluno** (aluno com nome e sobrenome); e-mail e usuário únicos.
+- Senha com no mínimo 8 caracteres e um caractere especial, guardada com BCrypt.
+- Login com token JWT; cada perfil só abre as próprias telas e só acessa os próprios dados.
+- Mensagens claras de erro: senha fraca, usuário ou senha incorretos, e-mail já cadastrado, sessão expirada.
+- **Minha conta** (aluno e professor): nome, usuário, e-mail, troca de senha (exige a senha atual) e sair.
 
-### Autorização em duas camadas
-1. **Por rota** — `config/springSecurity/SecurityConfig.java`:
-   ```java
-   .requestMatchers("/api/lessons/**").hasRole(TEACHER)
-   .requestMatchers("/api/assignment/open/**").hasRole(STUDENT)
-   ```
-   Sem token → `authenticationEntryPoint` devolve 401 JSON; perfil errado → `accessDeniedHandler` devolve 403.
-2. **Por dono do recurso** — nos serviços. Ex.: `LessonsService.findOwnedStudyPlan(id, username)` compara
-   `studyPlan.getTeacher().getUser().getUsername()` com o usuário do token e lança `ForbiddenException`.
-   No aluno, `AssignmentService.findOwnedStudentAssignment(...)` confere dono **e** se a data de início já chegou.
+### Criação de atividades (professor)
+- Abas **Gramática**, **Vocabulário** e **Skills**; pastas por tema com público-alvo (kids, teens, adults, todos).
+- Tipos de atividade: explicação, vídeo curto, exercício de escrita, jogo do Wordwall, exercício no caderno
+  (com foto), quiz e teste de conhecimento.
+- Questões de quiz/teste: múltipla escolha, verdadeiro/falso e resposta curta, com gabarito e explicação.
+- Pontos, data de início, prazo, rascunho/publicado e anexos (PDF, imagem, áudio, vídeo…).
+- Botão "Criar pastas de exemplo" (Present Perfect e Wild Animals) para começar rápido.
 
-O usuário logado chega aos controllers como `@AuthenticationPrincipal JWTUserData user`, preenchido pelo
-`SecurityFilter` a partir do token (`TokenService.validateToken`).
+## Fora desta sprint
+Planos de estudo e atribuições (sprint 02); entregas, correção, pontos e conquistas (sprint 03).
+Essas telas já existem no app, mas a apresentação de hoje não passa por elas.
 
-### Erros padronizados
-`exception/GlobalExceptionHandler.java` converte as exceções em `ErrorResponse`
-(`{timestamp, status, error, message, path, fields}`):
-- `NotFoundException` → 404, `ForbiddenException` → 403, `ConflictException` → 409, `BadRequestException` → 400
-- `MethodArgumentNotValidException` → 400 com a lista de campos inválidos em `fields`
-- `BadCredentialsException` → 401 "Usuário ou senha incorretos."
+## Roteiro da apresentação (≈ 10 min)
+1. **Cadastro com senha fraca** → mostrar a mensagem de erro. Cadastrar com senha forte.
+2. **Cadastro do professor** e **do aluno** (escolher "Sou professor" / "Sou aluno").
+3. **Login errado** → "Usuário ou senha incorretos". Login certo do professor → cai no painel do professor.
+4. **Atividades** → aba Gramática → **Nova pasta** (ex.: "Simple Past", Teens).
+5. Dentro da pasta, criar: uma **explicação**, um **vídeo** (link do YouTube com prévia) e um **quiz** com
+   uma questão de múltipla escolha e uma de verdadeiro/falso. Anexar um PDF à explicação. **Publicar**.
+6. Mostrar "Criar pastas de exemplo" para ver uma pasta completa com todos os tipos.
+7. **Minha conta** → trocar o nome do professor → o menu e o painel passam a mostrar o nome.
+8. Sair e entrar como **aluno** → mostrar que ele não abre telas do professor e vê a pasta publicada.
 
-### Senha e cadastro
-`AuthService.validatePassword` aplica a regra (8+ caracteres e pelo menos um caractere especial) e
-`createUser` checa `existsByEmailIgnoreCase` / `existsByUsernameIgnoreCase` antes de salvar com BCrypt.
-O login devolve também a `role` (`LoginResponse`).
+### Antes de apresentar
+- Usar um **banco limpo** ou contas novas: no banco de desenvolvimento atual o aluno vê várias cópias das pastas
+  de exemplo, criadas por professores de teste (backlog #1).
+- Conferir: `cd tests/e2e && node 01-auth-teacher.js` (cadastro, login e telas do professor).
 
-### Relógio único
-`config/time/TimeConfig.java` expõe um `Clock` com o fuso de `app.timezone`. Streak, prazos e o job usam
-`LocalDate.now(clock)` — o que também permite testes com data fixa.
+## Como funciona (documentação técnica)
+- Segurança, autorização e erros: [anteriores/SPRINT-01.md](anteriores/SPRINT-01.md)
+- Anexos de arquivos: [anteriores/SPRINT-04.md](anteriores/SPRINT-04.md)
+- Biblioteca de atividades (API): [anteriores/SPRINT-05.md](anteriores/SPRINT-05.md)
+- Questões de quiz e teste: [anteriores/SPRINT-06.md](anteriores/SPRINT-06.md)
+- Telas do professor: [anteriores/SPRINT-08.md](anteriores/SPRINT-08.md)
+- Minha conta: `AccountController` (`GET/PUT /api/account`, `PUT /api/account/password`). O `PUT` devolve um
+  token novo, porque o token carrega o nome de usuário. Nome do professor: migração `V19`.
 
-### Fechamento diário
-`AssignmentService.closeExpiredAssignments()` com `@Scheduled(cron = "0 0 0 * * *", zone = "${app.timezone}")`
-busca `findByDueDateBefore(hoje)` e remove; atribuições individuais e progresso saem em cascata.
-
-### Front-end
-`frontend/src/services/http.ts` centraliza as chamadas (`apiRequest`): base URL única, token, JSON,
-mensagem de erro vinda da API e logout automático em 401. Todos os `services/*.ts` passaram a usá-lo
-(antes havia URL `http://localhost:8080` fixa em `studentService.ts`).
-
-## Arquivos principais
-- `backend/.../config/springSecurity/SecurityConfig.java`, `SecurityFilter.java`
-- `backend/.../config/cors/CorsConfig.java`, `config/time/TimeConfig.java`
-- `backend/.../exception/*`
-- `backend/.../service/AuthService.java`, `LessonsService.java`, `AssignmentService.java`, `StudentService.java`
-- `backend/src/main/resources/db/migration/V11__CASCADE_DELETES_AND_PROGRESS_UNIQUE.sql`
-- `frontend/src/services/http.ts`
-- `docs/SPRINTS.md` (planejamento das 11 sprints)
-
-## Testes
-- Unitários: `StudentServiceTest` (regras do streak), `AuthServicePasswordTest`, `AssignmentServiceTest`
-  (fechamento, dono e data de início).
-- API de ponta a ponta: `tests/api/smoke.py` (33 verificações de acesso e regras nesta sprint).
+## Commits
+Lista completa em [SPRINTS.md](../SPRINTS.md#sprint-01--acesso-e-criação-de-atividades).
